@@ -17,6 +17,29 @@ function Base.hash(value::ByValue, seed::UInt)
 end
 
 """
+    copy(row::Component)
+    copy(metadata::Metadata)
+    copy(system::SystemDefinition)
+
+A new row, metadata or definition of the same values, each array and dictionary in it,
+and each row of a definition, its own; models are shared.
+"""
+Base.copy(value::Union{Component, Metadata, SystemDefinition}) = copy_fields(value)
+
+"""`value` rebuilt from [`copy_value`](@ref) of each of its fields."""
+copy_fields(value::T) where {T} =
+    T((copy_value(getfield(value, field)) for field in fieldnames(T))...)
+
+"""`value` with each array, dictionary and row in it new: a model, or an immutable value,
+is `value` itself."""
+copy_value(value) = value
+copy_value(row::Union{Component, Metadata}) = copy(row)
+copy_value(rows::Rows{T}) where {T} = Rows{T}(copy_value(rows.rows))
+copy_value(array::AbstractArray) = map!(copy_value, similar(array), array)
+copy_value(dict::AbstractDict) =
+    typeof(dict)(key => copy_value(item) for (key, item) in dict)
+
+"""
     defaults(T)
 
 The keyword arguments a `T(; kwargs...)` constructor fills in when they are not given: every

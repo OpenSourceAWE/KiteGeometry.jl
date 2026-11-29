@@ -84,6 +84,14 @@ end
 Base.copy(pose::Pose) = Pose(copy(pose.pos), copy(pose.body_pos), copy(pose.body_R))
 
 """
+    copy(transform::Transform)
+
+A new transform of the same values, its `base_pos`, `rot_point`, `points` and `bodies` its
+own.
+"""
+Base.copy(transform::Transform) = copy_fields(transform)
+
+"""
     Positions(rows)
 
 The `pos_ENU` [m] of each of `rows` as a vector, read from and written to the row.
