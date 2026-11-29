@@ -5,6 +5,8 @@ SPDX-License-Identifier: MIT
 
 # Changelog
 
+<!-- A change is recorded in changelog.d/, one file per pull request; a release folds them into a dated section here. -->
+
 ## KiteGeometry v0.7.0 2026-11-29
 
 ### Added
