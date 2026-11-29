@@ -5,17 +5,7 @@ SPDX-License-Identifier: MIT
 
 # Changelog
 
-## Unreleased
-
-### Added
-
-- Public, for a tool that turns its own state with a pose: `KiteGeometry.turn_rotation(pose, transforms, transform)`, the rotation `reposition!` and `place_transforms!` give one transform's members, and `KiteGeometry.turn!(pose, transforms, transform)`, which turns them by it and returns it; `KiteGeometry.calc_R_t_to_w` and `KiteGeometry.rotate_v_around_k`.
-- `KiteGeometry.MaterialTable()` is an empty table with no variables, for a structure built in Julia.
-- `document_cell(value)`: a tool whose model column holds a value of its own type adds a method for that type, returning the table, vector, string or number `to_yaml`, `to_json` and `structure_document` write for it. The model's constructor reads the cell back, as before.
-
-### Changed
-
-- `KiteGeometry.calc_R_t_to_w` takes symbolic numbers, such as ModelingToolkit's, as well as plain ones, and gives the same result as before for plain ones.
+<!-- A change is recorded in changelog.d/, one file per pull request; a release folds them into a dated section here. -->
 
 ## KiteGeometry v0.6.3 2026-11-25
 
