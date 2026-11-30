@@ -7,6 +7,16 @@ SPDX-License-Identifier: MIT
 
 <!-- A change is recorded in changelog.d/, one file per pull request; a release folds them into a dated section here. -->
 
+## KiteGeometry v0.7.1 2026-11-30
+
+### Fixed
+
+- `structure_document` writes a point's or body's position and a quaternion as a plain vector again, which the awesIO schema accepts; since v0.7.0 it wrote them as a `SizedVector` the schema refused.
+
+### Added
+
+- `copy` of a `SystemDefinition`, of one of its rows or its `Metadata`, and of a `Transform`: a new one whose rows and arrays are its own and whose models are shared, so placing the copy leaves the original alone.
+
 ## KiteGeometry v0.7.0 2026-11-29
 
 ### Added
