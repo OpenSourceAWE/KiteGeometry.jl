@@ -351,6 +351,19 @@ end
     @test written["tubes"]["data"][1][end - 1] == 3e5
 end
 
+@testset "writing a copy's model, of a definition or a row, leaves the original's alone" begin
+    system = with_linked_beam(() -> SystemDefinition(modelled_document()))
+    document = with_linked_beam(() -> structure_document(system))
+    original = system.tubes[1]
+    for tube in (copy(system).tubes[1], copy(original))
+        @test tube.model == original.model
+        tube.EA = 3e5
+        push!(tube.scratch, 1.0)
+        @test (original.EA, original.scratch) == (document["tubes"]["data"][1][end - 1], [])
+    end
+    @test with_linked_beam(() -> structure_document(system)) == document
+end
+
 allocated_mass_read(point) = @allocated point.extra_mass
 allocated_mass_write(point, mass) = @allocated point.extra_mass = mass
 allocated_stiffness_read(tube) = @allocated tube.EA

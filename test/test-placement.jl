@@ -356,7 +356,7 @@ end
     @test structure_document(copied) == structure_document(system)
     @test copied.points[:kcu] == system.points[:kcu]
     @test copied.points[:kcu] !== system.points[:kcu]
-    @test copied.points[:kcu].model === system.points[:kcu].model
+    @test copied.points[:kcu].model == system.points[:kcu].model
     transform = only(copied_transforms)
     transform.elevation = deg2rad(30)
     transform.base_pos .+= 1.0
