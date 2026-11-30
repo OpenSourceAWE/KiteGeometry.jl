@@ -417,12 +417,20 @@ end
     @test system.segments[1].points == (1, 2)
     @test system.tethers[1].start_point == 1
     @test system.tethers[1].segments == [1]
-    @test_throws ArgumentError small_system(;
+    @test_throws ArgumentError small_system(; rudders=[])
+end
+
+@testset "a reference that does not resolve is refused naming its row and column" begin
+    @test_throws ArgumentError(
+        "tethers row main, column start_point: no points named ground") small_system(;
         tethers=[Tether(; name="main", start_point="ground", end_point=2,
                         segments=["line"])])
-    @test_throws ArgumentError small_system(;
+    @test_throws ArgumentError(
+        "tethers row main, column start_point: no points at index 3") small_system(;
         tethers=[Tether(; name="main", start_point=3, end_point=2, segments=[1])])
-    @test_throws ArgumentError small_system(; rudders=[])
+    @test_throws ArgumentError(
+        "segments row line, column points: no points named nowhere") SystemDefinition(;
+        small_system().metadata, small_system().points, segments=[line_segment("nowhere")])
 end
 
 @testset "a block's rows are found by their name as well as their position" begin
@@ -630,10 +638,16 @@ KiteGeometry.model_references(::Type{Anchored}) =
         @test (read_back[1].anchor, read_back[1].ref_points) == (nothing, nothing)
         @test (read_back[2].anchor, read_back[2].ref_points) ==
               (1, [2, [[1, 0.25], [2, 0.75]]])
-        model.ref_points = [1]
-        @test_throws "must hold 2 references" SystemDefinition(;
+        refused(model) = SystemDefinition(;
             metadata=system.metadata, segments=system.segments,
             points=[system.points[1], Point(; name="kite", pos_ENU=[0, 0, 100], model)])
+        @test_throws ArgumentError("points row kite, column anchor: no points at index 7"
+                                   ) refused(Anchored(7, nothing))
+        @test_throws ArgumentError("points row kite, column ref_points: no points named " *
+                                   "ground") refused(Anchored(1, [2, ["ground"]]))
+        model.ref_points = [1]
+        @test_throws "points row kite, column ref_points: [1] must hold 2 references" (
+            refused(model))
     finally
         unregister_model!(:points, "anchored")
     end
