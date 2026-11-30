@@ -42,8 +42,10 @@ end
 
 A system definition from its components, every reference resolved to the index of the
 component it names, and each tether's unset ends those of its segment chain,
-[`tether_ends`](@ref). Absent blocks are empty; `extras` holds the blocks the schema does
-not name. Refuses a `metadata.n_points` that is not the number of points, and a point
+[`tether_ends`](@ref). A `Material` a row gives in place of a name joins `materials`, as
+`name_2`, `name_3`, … where its name is taken, unless a row there has its law and
+parameters. Absent blocks are empty; `extras` holds the blocks the schema does not name.
+Refuses a `metadata.n_points` that is not the number of points, and a point
 riding a tube that is on a body or held in the world.
 """
 function SystemDefinition(; metadata::Metadata, extras=OrderedDict{String, Any}(),
@@ -53,9 +55,9 @@ function SystemDefinition(; metadata::Metadata, extras=OrderedDict{String, Any}(
     n_points = length(get(components, :points, ()))
     metadata.n_points == n_points ||
         throw(ArgumentError("metadata.n_points is $(metadata.n_points), not $n_points"))
-    blocks = NamedTuple{keys(BLOCKS)}(
+    blocks = collect_materials(NamedTuple{keys(BLOCKS)}(
         convert(Vector{BLOCKS[block]}, get(components, block, BLOCKS[block][]))
-        for block in keys(BLOCKS))
+        for block in keys(BLOCKS)))
     for point in blocks.points
         isnothing(point.tube) || isnothing(point.body) && !point.fixed ||
             throw(ArgumentError("point $(point.name) rides a tube, so it is on no body " *
@@ -70,6 +72,22 @@ function SystemDefinition(; metadata::Metadata, extras=OrderedDict{String, Any}(
         tether.start_point, tether.end_point = tether_ends(system, tether)
     end
     return system
+end
+
+"""`blocks` with each `Material` a row gives in place of a name added to `materials`
+([`material!`](@ref)) and named instead."""
+function collect_materials(blocks)
+    materials = copy(blocks.materials)
+    named = map(rows -> [name_materials(row, materials) for row in rows], blocks)
+    return merge(named, (; materials))
+end
+
+"""`row` with each `Material` in it named among `materials` ([`material!`](@ref))."""
+function name_materials(row::T, materials) where {T <: Component}
+    values = [getfield(row, column) for column in fieldnames(T)]
+    any(value -> value isa Material, values) || return row
+    return T((value isa Material ? material!(materials, value) : value
+              for value in values)...)
 end
 
 """
