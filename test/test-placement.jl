@@ -348,3 +348,27 @@ Base.ifelse(condition::Undecided, a, b) = ifelse(condition.holds, a, b)
                         :value) ≈ R atol=1e-14
     end
 end
+
+@testset "placing a copied definition by copied transforms leaves the originals alone" begin
+    system, transforms = load_rider_kite()
+    placed, placed_transforms = load_rider_kite()
+    copied, copied_transforms = copy(system), copy.(transforms)
+    @test structure_document(copied) == structure_document(system)
+    @test copied.points[:kcu] == system.points[:kcu]
+    @test copied.points[:kcu] !== system.points[:kcu]
+    @test copied.points[:kcu].model === system.points[:kcu].model
+    transform = only(copied_transforms)
+    transform.elevation = deg2rad(30)
+    transform.base_pos .+= 1.0
+    push!(transform.points, 1)
+    copied.extras["notes"] = "copy"
+    place!(copied, copied_transforms)
+    @test !placed_alike(copied, system)
+    @test placed_alike(system, placed; atol=0)
+    tether = only(system.tethers)
+    @test placed_length(system, tether) == placed_length(placed, only(placed.tethers))
+    @test only(transforms).base_pos == only(placed_transforms).base_pos
+    @test only(transforms).elevation == only(placed_transforms).elevation
+    @test only(transforms).points == only(placed_transforms).points
+    @test !haskey(system.extras, "notes")
+end
