@@ -18,22 +18,25 @@ end
 
 """
     copy(row::Component)
+    copy(model::AbstractModel)
     copy(metadata::Metadata)
     copy(system::SystemDefinition)
 
-A new row, metadata or definition of the same values, each array and dictionary in it,
-and each row of a definition, its own; models are shared.
+A new row, model, metadata or definition of the same values, each array, dictionary, row
+and model in it its own, built by its type's constructor taking its fields in order. A model
+whose constructor does not adds its own method.
 """
-Base.copy(value::Union{Component, Metadata, SystemDefinition}) = copy_fields(value)
+Base.copy(value::Union{Component, AbstractModel, Metadata, SystemDefinition}) =
+    copy_fields(value)
 
 """`value` rebuilt from [`copy_value`](@ref) of each of its fields."""
 copy_fields(value::T) where {T} =
     T((copy_value(getfield(value, field)) for field in fieldnames(T))...)
 
-"""`value` with each array, dictionary and row in it new: a model, or an immutable value,
-is `value` itself."""
+"""`value` with each array, dictionary, row and model in it new; any other value is
+`value` itself."""
 copy_value(value) = value
-copy_value(row::Union{Component, Metadata}) = copy(row)
+copy_value(row::Union{Component, AbstractModel, Metadata}) = copy(row)
 copy_value(rows::Rows{T}) where {T} = Rows{T}(copy_value(rows.rows))
 copy_value(array::AbstractArray) = map!(copy_value, similar(array), array)
 copy_value(dict::AbstractDict) =
