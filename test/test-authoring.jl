@@ -294,8 +294,8 @@ end
     @test length(AUTHORING_SYSTEMS) == 2
     for file in AUTHORING_SYSTEMS
         system = load_kite(file)
-        document = JSON.parse(to_json(system))
-        @test isnothing(validate(SCHEMA, document))
+        @test isnothing(validate(SCHEMA, structure_document(system)))
+        @test isnothing(validate(SCHEMA, JSON.parse(to_json(system))))
         @test length(system.canopy_faces) == 2
         @test structure_document(from_yaml(to_yaml(system))) == structure_document(system)
     end

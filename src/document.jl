@@ -462,7 +462,7 @@ model's constructor reads the cell back.
 """
 document_cell(value) = value
 document_cell(name::Symbol) = String(name)
-document_cell(values::AbstractVector) = [document_cell(value) for value in values]
+document_cell(values::AbstractVector) = [document_cell(value) for value in Vector(values)]
 document_cell(rows::StaticMatrix) = [collect(row) for row in eachrow(rows)]
 
 """`value` as a structure document writes it, a reference into `target` by name."""

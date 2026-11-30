@@ -4,7 +4,7 @@
 using KiteGeometry: AWESIO_VERSION, BLOCKS, REFERENCES, NameRef, connectivity_sha
 using JSON
 using OrderedCollections: OrderedDict
-using StaticArrays: MVector
+using StaticArrays: MVector, SVector
 using YAML
 
 include("models.jl")
@@ -207,6 +207,12 @@ end
     written = with_test_beam(() -> structure_document(system))
     @test written == document
     @test collect(keys(written)) == collect(keys(document))
+end
+
+@testset "a static vector is written as a plain vector cell" begin
+    @test document_cell(SVector(1.0, 2.0, 3.0)) isa Vector{Float64}
+    @test document_cell(MVector(1.0, 0.0, 0.0, 0.0)) isa Vector{Float64}
+    @test document_cell([SVector(1, 2), SVector(3, 4)]) isa Vector{Vector{Int}}
 end
 
 @testset "a model column of names reads Symbols and writes strings" begin
