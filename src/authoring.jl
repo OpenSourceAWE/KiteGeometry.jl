@@ -419,7 +419,7 @@ function material!(materials, material::Material)
         n += 1
         name = Symbol(material.name, "_", n)
     end
-    push!(materials, Material(; name, material.law, material.parameters))
+    push!(materials, Material(; name, material.law, material.parameters, material.model))
     return name
 end
 
