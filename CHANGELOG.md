@@ -7,6 +7,16 @@ SPDX-License-Identifier: MIT
 
 <!-- A change is recorded in changelog.d/, one file per pull request; a release folds them into a dated section here. -->
 
+## KiteGeometry v0.7.2 2026-11-30
+
+### Fixed
+
+- `copy` of a `SystemDefinition` or of one of its rows gives each row a model of its own, so writing a model column through a copy's row no longer changes the original or another copy; `copy` of a model is new. A model type whose constructor does not take its fields in order needs its own `Base.copy` method.
+
+### Changed
+
+- A reference that names no row is refused with the block, row and column it sits in, `ArgumentError("tethers row main, column start_point: no points named ground")` where it read `"no points named ground"`; a tool model's reference columns name their own column. Still an `ArgumentError`.
+
 ## KiteGeometry v0.7.1 2026-11-30
 
 ### Fixed
