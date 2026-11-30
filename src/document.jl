@@ -84,11 +84,33 @@ function tether_ends(system::SystemDefinition, tether)
             @something(tether.end_point, segments[last(tether.segments)].points[2]))
 end
 
-"""`component` of `block` with every reference in it an index into `indices`' blocks."""
+"""`component` of `block` with every reference in it an index into `indices`' blocks,
+refusing one that does not resolve with the block, the row's name and the column."""
 function resolve(component::Component, block::Symbol, indices)
     T = typeof(component)
-    return T((resolve(getfield(component, field), get(REFERENCES, (block, field), nothing),
-                      indices) for field in fieldnames(T))...)
+    row = "$block row $(component.name)"
+    return T((resolve_column(getfield(component, column), get(REFERENCES, (block, column),
+                             nothing), indices, row, column)
+              for column in fieldnames(T))...)
+end
+
+"""The cell `column` of the row named `row` resolved against `reference`, its refusal
+naming `row` and `column`; a model's own columns name themselves."""
+function resolve_column(model::M, ::Nothing, indices, row,
+                        column) where {M <: AbstractModel}
+    references = model_references(M)
+    isempty(references) && return model
+    return Base.typename(M).wrapper(
+        (resolve_column(getfield(model, own), get(references, own, nothing), indices, row,
+                        own) for own in model_columns(M))...)
+end
+function resolve_column(value, reference, indices, row, column)
+    try
+        return resolve(value, reference, indices)
+    catch err
+        err isa ArgumentError || rethrow()
+        throw(ArgumentError("$row, column $column: $(err.msg)"))
+    end
 end
 resolve(value, ::Nothing, indices) = value
 resolve(::Nothing, ::Symbol, indices) = nothing
@@ -115,13 +137,6 @@ end
 function resolve(value, references::Tuple, indices)
     return [resolve(cell, reference, indices)
             for (cell, reference) in zip_references(value, references)]
-end
-function resolve(model::M, ::Nothing, indices) where {M <: AbstractModel}
-    references = model_references(M)
-    isempty(references) && return model
-    return Base.typename(M).wrapper(
-        (resolve(getfield(model, column), get(references, column, nothing), indices)
-         for column in model_columns(M))...)
 end
 
 """The cells of the list `value` paired with the `references` that give their shapes,
