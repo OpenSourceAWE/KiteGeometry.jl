@@ -260,7 +260,7 @@ end
 
 @testset "what a tool builds a definition with is public" begin
     @test all(name -> Base.ispublic(KiteGeometry, name),
-              (:unit_stiffness, :resolve_material, :expand_tether!, :MaterialTable,
+              (:unit_stiffness, :resolve_material, :expand_tether!, :line_segment,
                :parse_table, :tube_law_parameters, :Component, :tether_ends))
 end
 
@@ -402,31 +402,62 @@ function add_riders!(data; keep_body=false)
     return data
 end
 
-@testset "materials of one law and different parameters get distinct names" begin
-    materials = KiteGeometry.MaterialTable()
-    names = [KiteGeometry.line_material!(materials, "line", density, "rope")
-             for density in (970.0, 1100.0, 970.0)]
-    @test names == [:rope, :rope_2, :rope]
-    @test KiteGeometry.line_material!(materials, "rope", 970.0, 1.0e9) == :rope_3
+"""The two points a line of [`lines_carrying`](@ref) runs between."""
+line_ends() = [Point(; name=:ground, extra_mass=0.0, pos_ENU=[0.0, 0.0, 0.0]),
+               Point(; name=:kite, extra_mass=0.0, pos_ENU=[0.0, 0.0, 30.0])]
+
+"""A definition of a line from `:ground` to `:kite` per material in `materials`, each row
+given its `Material`, and the `named` materials it lists beside them."""
+function lines_carrying(materials; named=Material[])
+    segments = [Segment(; name=Symbol("line_", i), points=(:ground, :kite),
+                        rest_length=30.0, diameter=0.002, material)
+                for (i, material) in enumerate(materials)]
+    return SystemDefinition(; metadata=Metadata(; name="lines", n_points=2),
+                            materials=named, points=line_ends(), segments)
 end
 
-@testset "a table from no arguments builds lines as an empty table does" begin
+"""A `linear` material `name` of `density` [kg/m^3]."""
+linear(name, density) = Material(; name, law="linear",
+                                 parameters=OrderedDict{String, Any}(
+                                     "density" => density, "youngs_modulus" => 1.0e9))
+
+@testset "a definition lists each distinct material its rows carry once, by its name" begin
+    system = lines_carrying([linear(:rope, 970.0), linear(:rope, 1100.0),
+                             linear(:cord, 970.0), linear(:rope, 1200.0)])
+    @test [material.name for material in system.materials] == [:rope, :rope_2, :rope_3]
+    @test [segment.material for segment in system.segments] == [1, 2, 1, 3]
+    @test [material.parameters["density"] for material in system.materials] ==
+          [970.0, 1100.0, 1200.0]
+end
+
+@testset "a carried material joins the named materials, reusing one it equals" begin
+    named = [linear(:dyneema, 970.0), linear(:rope, 1100.0)]
+    system = lines_carrying([linear(:line, 970.0), linear(:rope, 1300.0)]; named)
+    @test [material.name for material in system.materials] == [:dyneema, :rope, :rope_2]
+    @test [segment.material for segment in system.segments] == [1, 3]
+end
+
+@testset "a definition leaves the rows it collects materials from as they were" begin
+    rope = linear(:rope, 970.0)
+    segment = Segment(; name=:line, points=(:ground, :kite), rest_length=30.0,
+                      diameter=0.002, material=rope)
+    system = SystemDefinition(; metadata=Metadata(; name="line", n_points=2),
+                              points=line_ends(), segments=[segment])
+    @test segment.material === rope
+    @test only(system.segments).material == 1
+end
+
+@testset "a line segment carries the material its line resolves to" begin
     set_data_path(joinpath(@__DIR__, "data", "2plate_kite"))
     set = Settings("system.yaml")
-    function build(materials)
-        points = [Point(; name=:ground, extra_mass=0.0, pos_ENU=[0.0, 0.0, 0.0]),
-                  Point(; name=:kite, extra_mass=0.0, pos_ENU=[0.0, 0.0, 30.0])]
-        segments = [KiteGeometry.line_segment(:bridle, (:ground, :kite), set, materials;
-                                              model=NoModel(), unit_stiffness=1.0e4)]
-        tether = KiteGeometry.expand_tether!(points, segments, [nothing, nothing], :main,
-                                             :ground, :kite, 3, set, materials;
-                                             model=NoModel(), segment_model=NoModel())
-        return points, segments, tether, materials.rows
-    end
-    @test isempty(KiteGeometry.MaterialTable().rows)
-    @test isempty(KiteGeometry.MaterialTable().variables)
-    @test build(KiteGeometry.MaterialTable()) ==
-          build(KiteGeometry.MaterialTable(Material[], Dict{String, Any}()))
+    segment(name; line...) = KiteGeometry.line_segment(name, (:ground, :kite), set;
+                                                       model=NoModel(), line...)
+    by_law = segment(:bridle; unit_stiffness="rope", density=970.0).material
+    @test (by_law.name, by_law.law, by_law.parameters) ==
+          (:rope, "rope", OrderedDict{String, Any}("density" => 970.0))
+    linear_line = segment(:bridle; youngs_modulus=1.0e9, density=970.0).material
+    @test (linear_line.name, linear_line.law, linear_line.parameters["youngs_modulus"]) ==
+          (:bridle, "linear", 1.0e9)
 end
 
 @testset "a tether of a callable stiffness expands to segments reading that force law" begin
@@ -436,9 +467,8 @@ end
     points = [tether_end(:ground, [0.0, 0.0, 0.0]), tether_end(:kite, [0.0, 0.0, 30.0])]
     segments = Segment[]
     point_transforms = Union{Nothing, NameRef}[nothing, nothing]
-    materials = KiteGeometry.MaterialTable()
     tether = KiteGeometry.expand_tether!(points, segments, point_transforms, :main, :ground,
-                                         :kite, 3, Settings("system.yaml"), materials;
+                                         :kite, 3, Settings("system.yaml");
                                          init=(; init_stretched_length=33.0),
                                          model=KiteGeometry.default_row_model(:tethers),
                                          segment_model=SamSpring(5.0, nothing, nothing,
@@ -447,13 +477,12 @@ end
     @test tether.segments == [:main_seg_1, :main_seg_2, :main_seg_3]
     @test tether.init_stretched_length == 33.0
     @test length(segments) == 3
-    material = only(materials.rows)
-    @test material.law == "unit_stiffness"
-    @test material.parameters["unit_stiffness"] === force_law
-    @test all(segment -> segment.material == material.name, segments)
+    @test all(segment -> segment.material.law == "unit_stiffness", segments)
+    @test all(segment -> segment.material.parameters["unit_stiffness"] === force_law,
+              segments)
     @test all(segment -> segment.model.unit_damping == 5.0, segments)
     @test all(segment -> segment.rest_length ≈ 11.0, segments)
-    @test isnothing(KiteGeometry.unit_stiffness(material, 0.004))
+    @test isnothing(KiteGeometry.unit_stiffness(segments[1].material, 0.004))
     @test length(points) == length(point_transforms) == 4
     @test all(isnothing, point_transforms)
     @test points[3].pos_ENU ≈ [0.0, 0.0, 10.0]
@@ -759,10 +788,9 @@ function keyword_kite(dynamics, set; point_mass=nothing, extra_mass=0.0, mesh...
         :le_steering_right => (:le_right, :steering_right),
         :te_steering_right => (:te_right, :steering_right),
         :kcu_steering_right => (:steering_right, :kcu))]
-    materials = KiteGeometry.MaterialTable()
     tether = KiteGeometry.expand_tether!(
         points, segments, fill(nothing, length(points)), :main_tether, :kcu, :ground, 6,
-        set, materials; init=(; init_stretched_length=20.0), model=NoModel(),
+        set; init=(; init_stretched_length=20.0), model=NoModel(),
         segment_model=NoModel())
     stations = [SpanwiseStation(; name, wing=:main_wing, points=[Symbol("le_$name"),
                                                                  Symbol("te_$name")])
@@ -773,8 +801,7 @@ function keyword_kite(dynamics, set; point_mass=nothing, extra_mass=0.0, mesh...
                         points=[:le_center, :te_center, :te_right, :le_right])]
     system = SystemDefinition(;
         metadata=Metadata(; name="2plate_kite", n_points=length(points)),
-        materials=materials.rows, points, segments,
-        spanwise_stations=stations, tethers=[tether],
+        points, segments, spanwise_stations=stations, tethers=[tether],
         winches=[Winch(; name=:main_winch, tethers=[:main_tether], winch_point=:ground)],
         wings=[Wing(; name=:main_wing, pos_ENU=zeros(3), body=:main_wing,
                     model=kite_wing_model(dynamics; mesh...))],

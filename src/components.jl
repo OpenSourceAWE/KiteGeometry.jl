@@ -106,6 +106,7 @@ to_field(::Type{Union{Nothing, T}}, value) where {T} = isnothing(value) ? nothin
 to_field(::Type{Any}, value) = value
 to_field(::Type{Symbol}, name::AbstractString) = Symbol(name)
 to_field(::Type{NameRef}, name::AbstractString) = Symbol(name)
+to_field(::Type{Union{NameRef, Material}}, name::AbstractString) = Symbol(name)
 to_field(T::Type{<:Tuple}, value::Union{Tuple, AbstractVector}) =
     T(to_field.(fieldtypes(T), Tuple(value)))
 to_field(::Type{Vector{T}}, value::AbstractVector) where {T} =
