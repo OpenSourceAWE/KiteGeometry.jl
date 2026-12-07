@@ -459,7 +459,7 @@ function name_after_variable!(segment, variables)
     material = segment.material
     material isa Material && material.law == "linear" || return segment
     name = Symbol(variable_name(variables, material.parameters, material.name))
-    segment.material = Material(; name, material.law, material.parameters)
+    segment.material = Material(; name, material.law, material.parameters, material.model)
     return segment
 end
 
