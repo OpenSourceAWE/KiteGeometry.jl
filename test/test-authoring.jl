@@ -437,6 +437,17 @@ end
     @test [segment.material for segment in system.segments] == [1, 3]
 end
 
+@testset "a material renamed after the variable giving it keeps its model" begin
+    spring = SamSpring(5.0, nothing, nothing, nothing)
+    line = linear(:line, 970.0)
+    segment = Segment(; name=:line, points=(:ground, :kite), rest_length=30.0,
+                      material=Material(; line.name, line.law, line.parameters,
+                                        model=spring))
+    variables = Dict("dyneema" => Dict{String, Any}(line.parameters))
+    renamed = KiteGeometry.name_after_variable!(segment, variables).material
+    @test (renamed.name, renamed.model) == (:dyneema, spring)
+end
+
 @testset "a definition leaves the rows it collects materials from as they were" begin
     rope = linear(:rope, 970.0)
     segment = Segment(; name=:line, points=(:ground, :kite), rest_length=30.0,
