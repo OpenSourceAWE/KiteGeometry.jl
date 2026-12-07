@@ -107,7 +107,8 @@ A row of the `segments` block. Straight elastic elements between two points.
 - `rest_length::Union{Nothing, Float64}` [m]: Optional. Unstretched length.
 - `diameter::Union{Nothing, Float64}` [m]: Optional. Diameter of the line, for its mass,
   drag and cross-section.
-- `material::Union{Nothing, NameRef}`: Optional. The material the line is made of.
+- `material::Union{Nothing, NameRef, Material}`: Optional. The material the line is made of;
+  or the `Material` itself, which `SystemDefinition` adds to `materials`.
 - `model::M`: the model the `model` column names, else `NoModel`
 """
 mutable struct Segment{M <: AbstractModel} <: Component
@@ -115,7 +116,7 @@ mutable struct Segment{M <: AbstractModel} <: Component
     points::NTuple{2, NameRef}
     rest_length::Union{Nothing, Float64}
     diameter::Union{Nothing, Float64}
-    material::Union{Nothing, NameRef}
+    material::Union{Nothing, NameRef, Material}
     model::M
 end
 
@@ -221,8 +222,9 @@ most one canopy, meshed by the `canopy_faces` that name the wing.
 - `pos_ENU::MVector{3, Float64}` [m]: The origin of the wing's KA frame, the frame its
   aerodynamic mesh is drawn in, in the world. A position, not necessarily a point.
 - `Q_KA2ENU::MVector{4, Float64}` [-]: Rotation from the wing's KA frame into the world.
-- `canopy_material::Union{Nothing, NameRef}`: Optional. The material every face of the
-  wing's canopy is made of, or null where the wing has no canopy.
+- `canopy_material::Union{Nothing, NameRef, Material}`: Optional. The material every face of
+  the wing's canopy is made of, or null where the wing has no canopy; or the `Material`
+  itself, which `SystemDefinition` adds to `materials`.
 - `body::Union{Nothing, NameRef}`: Optional. The rigid body the wing's KA frame moves with,
   or null where the wing is on no body.
 - `model::M`: the model the `model` column names, else `NoModel`
@@ -231,7 +233,7 @@ mutable struct Wing{M <: AbstractModel} <: Component
     const name::Symbol
     pos_ENU::MVector{3, Float64}
     Q_KA2ENU::MVector{4, Float64}
-    canopy_material::Union{Nothing, NameRef}
+    canopy_material::Union{Nothing, NameRef, Material}
     body::Union{Nothing, NameRef}
     model::M
 end
@@ -295,8 +297,9 @@ element: only a shape its material's law cannot hold, or a taper, is a chain of 
 - `bodies::NTuple{2, NameRef}`: The two bodies whose positions fix the tube's ends.
 - `diameter::Union{Nothing, Float64}` [m]: Optional. Diameter, one for the whole element.
 - `pressure::Union{Nothing, Float64}` [Pa]: Optional. Inflation pressure.
-- `material::Union{Nothing, NameRef}`: Optional. The material the element's rigidities are
-  derived from, at its diameter and pressure.
+- `material::Union{Nothing, NameRef, Material}`: Optional. The material the element's
+  rigidities are derived from, at its diameter and pressure; or the `Material` itself, which
+  `SystemDefinition` adds to `materials`.
 - `model::M`: the model the `model` column names, else `NoModel`
 """
 mutable struct Tube{M <: AbstractModel} <: Component
@@ -304,7 +307,7 @@ mutable struct Tube{M <: AbstractModel} <: Component
     bodies::NTuple{2, NameRef}
     diameter::Union{Nothing, Float64}
     pressure::Union{Nothing, Float64}
-    material::Union{Nothing, NameRef}
+    material::Union{Nothing, NameRef, Material}
     model::M
 end
 

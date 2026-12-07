@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Bart van de Lint
 # SPDX-License-Identifier: MIT
 
-using KiteGeometry: expand_tether!, MaterialTable
+using KiteGeometry: expand_tether!
 using KiteUtils: Settings, set_data_path
 using LinearAlgebra: I, norm, normalize
 using OrderedCollections: OrderedDict
@@ -63,7 +63,6 @@ transform."""
 function rider_kite_in_julia(; elevation=60.0, azimuth=30.0)
     set = placement_settings()
     line = tether_line()
-    materials = MaterialTable()
     points = Point[Point(; name=:ground, fixed=true, pos_ENU=[0.0, 0.0, 0.0],
                          extra_mass=0.0),
                    Point(; name=:kcu, pos_ENU=[0.0, 0.0, 10.0], extra_mass=0.0),
@@ -71,17 +70,17 @@ function rider_kite_in_julia(; elevation=60.0, azimuth=30.0)
                          extra_mass=0.0),
                    Point(; name=:carried, body=:strut_b, pos_ENU=[0.0, 1.0, 11.0],
                          extra_mass=0.0)]
-    segments = Segment[KiteGeometry.line_segment(:bridle, (:kcu, :rider), set, materials;
+    segments = Segment[KiteGeometry.line_segment(:bridle, (:kcu, :rider), set;
                                                  model=NoModel(), line...)]
     point_transforms = Any[1, 1, 1, 1]
     tether = expand_tether!(points, segments, point_transforms, :main, :ground, :kcu, 3,
-                            set, materials; init=tether_init(), model=NoModel(),
+                            set; init=tether_init(), model=NoModel(),
                             segment_model=NoModel(), line...)
     bodies = [Body(; name=:strut_a, pos_ENU=[0.0, -1.0, 11.0], extra_mass=1.0),
               Body(; name=:strut_b, pos_ENU=[0.0, 1.0, 11.0], extra_mass=1.0)]
     tube = Tube(; name=:strut, bodies=(:strut_a, :strut_b), diameter=0.1, pressure=3.0e4)
     system = SystemDefinition(; metadata=Metadata(; name="rider", n_points=length(points)),
-                              materials=materials.rows, points, segments, tethers=[tether],
+                              points, segments, tethers=[tether],
                               bodies, tubes=[tube])
     transforms = [Transform(; name=:tf, elevation=deg2rad(elevation),
                             azimuth=deg2rad(azimuth), heading=0.0,
@@ -198,16 +197,14 @@ end
 naming neither end, to be placed at a stretched length of 12 m."""
 function segment_only_tether()
     set, line = placement_settings(), tether_line()
-    materials = MaterialTable()
     points = [Point(; name=:ground, fixed=true, pos_ENU=[0.0, 0.0, 0.0], extra_mass=0.0),
               Point(; name=:joint, pos_ENU=[0.0, 0.0, 3.0], extra_mass=0.0),
               Point(; name=:kcu, pos_ENU=[0.0, 0.0, 10.0], extra_mass=0.0)]
-    segments = [KiteGeometry.line_segment(name, ends, set, materials; model=NoModel(),
-                                          line...)
+    segments = [KiteGeometry.line_segment(name, ends, set; model=NoModel(), line...)
                 for (name, ends) in ((:low, (:ground, :joint)), (:high, (:joint, :kcu)))]
     tether = Tether(; name=:main, segments=[:low, :high], init_stretched_length=12.0)
     return SystemDefinition(; metadata=Metadata(; name="segments", n_points=3),
-                            materials=materials.rows, points, segments, tethers=[tether])
+                            points, segments, tethers=[tether])
 end
 
 @testset "a tether without ends places, writes and reads back, its ends the chain's" begin
