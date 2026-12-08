@@ -651,6 +651,61 @@ end
 KiteGeometry.model_references(::Type{Anchored}) =
     (anchor=:points, ref_points=(WeightedRefs(:points), WeightedRefs(:points)))
 
+"""The V3 system document with `change!` applied to its tether named `tether`."""
+function changed_system(change!, tether="tether")
+    system = v3_system_document()
+    change!(only(filter(row -> row["name"] == tether, system["components"]["tethers"])))
+    return system
+end
+
+@testset "a tether that disagrees with the system's is refused" begin
+    document = fixture_document()
+    @test_throws "tether tether is not in the system" SystemDefinition(
+        document, changed_system(row -> row["name"] = "main"))
+    @test_throws "names material bridle_line, the system says te_1" SystemDefinition(
+        document, changed_system(row -> row["structure"]["material"] = "te_1"))
+    @test_throws "the system says 0.005 m" SystemDefinition(
+        document, changed_system(row -> row["structure"]["diameter"] = 0.005))
+    @test_throws "the system says 251.0 m" SystemDefinition(
+        document, changed_system(row -> row["structure"]["length"] = 251.0))
+    system = v3_system_document()
+    filter!(material -> material["name"] != "bridle_line", system["materials"])
+    @test_throws "no materials named bridle_line" SystemDefinition(document, system)
+end
+
+"""The vendored V3 pair copied into a fresh directory, as structure and system paths."""
+function copied_pair()
+    directory = mktempdir()
+    cp(joinpath(@__DIR__, "data", "structure"), joinpath(directory, "structure"))
+    cp(joinpath(@__DIR__, "data", "system_config"), joinpath(directory, "system_config"))
+    return (joinpath(directory, "structure", basename(FIXTURE)),
+            joinpath(directory, "system_config", basename(V3_SYSTEM)))
+end
+
+@testset "a structure is read only with the system file it holds the hash of" begin
+    structure, system = copied_pair()
+    with_v3_models(() -> load_structure(structure), (:tubes,))
+    open(io -> println(io, "# edited"), system, "a")
+    @test_throws "hashes to $(system_sha(system))" with_v3_models(
+        () -> load_structure(structure), (:tubes,))
+end
+
+@testset "saved structures read back with the system file written beside them" begin
+    structure, system = copied_pair()
+    with_v3_models((:tubes,)) do
+        beam = load_structure(structure)
+        psm = load_structure(joinpath(dirname(structure), basename(FIXTURES[2])))
+        directory = mktempdir()
+        paths = joinpath.(directory, ("beam.yml", "psm.yml"))
+        save_structures(joinpath(directory, "system.yml"), paths[1] => beam,
+                        paths[2] => psm; name="v3_kite")
+        @test beam.metadata.system == "system.yml"
+        @test beam.metadata.system_sha == system_sha(joinpath(directory, "system.yml"))
+        @test structure_document(load_structure(paths[1])) == structure_document(beam)
+        @test load_structure(paths[2]).system_tethers == beam.system_tethers
+    end
+end
+
 @testset "a tool's reference columns are names in a document, indices in a definition" begin
     unregister_v3_models!((:points,))
     register_model!(:points, "anchored", Anchored, ("-", "-"); default=true)
