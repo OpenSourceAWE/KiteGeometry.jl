@@ -136,13 +136,13 @@ the placed length.
 function place!(system::SystemDefinition, transforms=Transform[]; ignore_l0=false)
     pose = Pose(system)
     design = copy(pose)
-    update_segment_lengths!(system.segments, pose.pos)
+    update_segment_lengths!(system.segments, pose.pos; only_unset=true)
     apply_tether_init_stretched_lens!(system, pose)
     set_tether_rest_lengths!(system, pose.pos)
     init_pulley_lengths!(system, pose.pos)
     place_transforms!(pose, design, transforms)
     carry_body_points!(pose, design, system.points)
-    ignore_l0 && relax_segments!(system.segments, pose.pos)
+    ignore_l0 && update_segment_lengths!(system.segments, pose.pos; only_unset=false)
     carry_wings!(system.wings, design, pose)
     return system
 end
@@ -156,20 +156,13 @@ function segment_length(segment, positions)
     return norm(positions[segment.points[1]] - positions[segment.points[2]])
 end
 
-"""Set every unset (zero) rest length of `segments` to its length between the positions
-`pos`."""
-function update_segment_lengths!(segments, pos)
+"""Set the rest length of each of `segments` to its length between the positions `pos`:
+every one, or with `only_unset` those unset (zero)."""
+function update_segment_lengths!(segments, pos; only_unset)
     for segment in segments
-        something(segment.rest_length, 0.0) ≈ 0 &&
-            (segment.rest_length = segment_length(segment, pos))
+        only_unset && !(something(segment.rest_length, 0.0) ≈ 0) && continue
+        segment.rest_length = segment_length(segment, pos)
     end
-    return nothing
-end
-
-"""Make every rest length of `segments` its length between the positions `pos`, so none is
-stretched."""
-function relax_segments!(segments, pos)
-    foreach(segment -> segment.rest_length = segment_length(segment, pos), segments)
     return nothing
 end
 
@@ -230,17 +223,6 @@ function point_carriers(system)
     return carriers
 end
 
-"""Each body index mapped to the bodies it shares a tube with."""
-function beam_body_neighbors(tubes)
-    neighbors = Dict{Int, Vector{Int}}()
-    for tube in tubes
-        body_a, body_b = tube.bodies
-        push!(get!(neighbors, body_a, Int[]), body_b)
-        push!(get!(neighbors, body_b, Int[]), body_a)
-    end
-    return neighbors
-end
-
 """
     connected_body_groups(n_bodies, tubes) -> Vector{Int}
 
@@ -255,30 +237,19 @@ function connected_body_groups(n_bodies, tubes)
     return [group_root!(root, body) for body in 1:n_bodies]
 end
 
-"""The root of `body` in the union-find parents `root`, pointing `body` straight at it."""
-function group_root!(root, body)
-    root[body] == body && return body
-    return root[body] = group_root!(root, root[body])
+"""The root of `i` in the union-find parents `root`, pointing `i` straight at it."""
+function group_root!(root, i)
+    root[i] == i && return i
+    return root[i] = group_root!(root, root[i])
 end
 
-"""The bodies that translate with `seeds`: the seeds and every body reached from them over
-tubes, stopping at the `fixed` ones of `bodies`."""
-function translated_body_idxs(seeds, bodies, body_neighbors)
-    moved = Set{Int}()
-    queue = Int[]
-    for seed in seeds
-        (seed in moved || bodies[seed].fixed) && continue
-        push!(moved, seed)
-        push!(queue, seed)
-    end
-    while !isempty(queue)
-        for neighbor in get(body_neighbors, pop!(queue), Int[])
-            (neighbor in moved || bodies[neighbor].fixed) && continue
-            push!(moved, neighbor)
-            push!(queue, neighbor)
-        end
-    end
-    return moved
+"""The bodies that translate with `seeds`: those of `bodies` not `fixed` that tubes between
+such bodies join to a seed that is not fixed."""
+function translated_body_idxs(seeds, bodies, tubes)
+    free_tubes = [tube for tube in tubes if !any(body -> bodies[body].fixed, tube.bodies)]
+    root = connected_body_groups(length(bodies), free_tubes)
+    moved_roots = Set(root[seed] for seed in seeds if !bodies[seed].fixed)
+    return [body for body in eachindex(bodies) if root[body] in moved_roots]
 end
 
 """Each point some body carries (`carriers`) mapped to all the points carried by any body of
@@ -332,15 +303,14 @@ end
 """The tether indices `placed` grouped into clusters whose `reach` (points each touches)
 overlap, by union-find."""
 function tether_clusters(placed, reach)
-    parent = collect(eachindex(placed))
-    find(i) = parent[i] == i ? i : (parent[i] = find(parent[i]))
+    root = collect(eachindex(placed))
     for i in eachindex(placed), j in (i + 1):length(placed)
         isempty(intersect(reach[placed[i]], reach[placed[j]])) && continue
-        parent[find(i)] = find(j)
+        root[group_root!(root, i)] = group_root!(root, j)
     end
     clusters = Dict{Int, Vector{Int}}()
     for i in eachindex(placed)
-        push!(get!(clusters, find(i), Int[]), placed[i])
+        push!(get!(clusters, group_root!(root, i), Int[]), placed[i])
     end
     return collect(values(clusters))
 end
@@ -366,7 +336,7 @@ is downstream of them and the bodies those ride (`carriers`) translate along the
 tether, and each tether's inner points are spread along it in proportion to their segment
 lengths."""
 function apply_cluster_init_stretched_len!(system, pose, cluster, downstream, boundary,
-                                           carriers, body_neighbors)
+                                           carriers)
     (; pos) = pose
     snaps = map(cluster) do index
         tether = system.tethers[index]
@@ -397,7 +367,7 @@ function apply_cluster_init_stretched_len!(system, pose, cluster, downstream, bo
     end
     seeds = Set{Int}()
     foreach(index -> union!(seeds, carriers[index]), moved)
-    for body in translated_body_idxs(seeds, system.bodies, body_neighbors)
+    for body in translated_body_idxs(seeds, system.bodies, system.tubes)
         pose.body_pos[body] += delta
     end
     for snap in snaps
@@ -454,10 +424,9 @@ function apply_tether_init_stretched_lens!(system, pose)
     reach = Dict(index => union(
         setdiff(Set(tether_ordered_point_idxs(system.tethers[index], system.segments)),
                 boundary), downstream[index]) for index in anchored)
-    body_neighbors = beam_body_neighbors(system.tubes)
     for cluster in tether_clusters(anchored, reach)
         apply_cluster_init_stretched_len!(system, pose, cluster, downstream, boundary,
-                                          carriers, body_neighbors)
+                                          carriers)
     end
     return nothing
 end
