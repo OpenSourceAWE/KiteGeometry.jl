@@ -297,7 +297,7 @@ properties:
       Ordered runs of segments between two points, each discretising the tether
       of the system it shares a name with. The system's tether owns its
       material, diameter and length: each segment names that material and
-      repeats that diameter, and their `rest_length`s add up to that length.
+      repeats that diameter, and their rest lengths add up to that length.
     allOf:
       - $ref: "#/definitions/table"
       - properties:

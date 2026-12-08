@@ -5,5 +5,5 @@
 # test/data/structure/v3_*.yml and test/data/system_config/v3_system.yml are vendored
 # from, unchanged, and src/_structure.jl is generated from.
 repository = "1-Bart-1/awesIO"
-commit = "31153f248650ec16688ca554633a90f276c46922"
+commit = "b85770cea4216dfebae690e066eb0158f3c6c341"
 awesIO_version = "0.1.0"
