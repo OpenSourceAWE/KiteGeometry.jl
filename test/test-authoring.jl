@@ -972,10 +972,12 @@ KiteGeometry.model_references(::Type{FlapStation}) = (flap_body=:bodies,)
     @test wing_mass_shares(system, 1, 1.0) == Dict(1 => 0.5, 2 => 0.5)
 end
 
-"""A rigid wing of four points framed by them, the points weighing `point_masses` [kg]."""
-function framed_wing(point_masses)
-    model = SamWing(nothing, nothing, nothing, nothing, nothing, "RIGID_DYNAMICS", 1,
-                    [1, 3], [2, 1], nothing, nothing, nothing)
+"""A rigid wing of four points framed by them, the points weighing `point_masses` [kg],
+its row carrying `model` and its body `extra_mass` [kg]."""
+function framed_wing(point_masses; extra_mass=nothing,
+                     model=SamWing(nothing, nothing, nothing, nothing, nothing,
+                                   "RIGID_DYNAMICS", 1, [1, 3], [2, 1], nothing, nothing,
+                                   nothing))
     points = [Point(; name, pos_ENU, body=:wing, extra_mass)
               for (name, pos_ENU, extra_mass) in zip(
                   (:le_left, :le_right, :te_left, :te_right),
@@ -983,7 +985,7 @@ function framed_wing(point_masses)
                   point_masses)]
     return SystemDefinition(; metadata=Metadata(; name="framed", n_points=4), points,
                             wings=[Wing(; name=:wing, pos_ENU=zeros(3), body=:wing, model)],
-                            bodies=[Body(; name=:wing, pos_ENU=zeros(3))])
+                            bodies=[Body(; name=:wing, pos_ENU=zeros(3), extra_mass)])
 end
 
 @testset "a completed wing weighs the kite's mass but leaves its points' masses unset" begin
@@ -1000,6 +1002,27 @@ end
     @test body.Q_KA2ENU == weighed_body.Q_KA2ENU
     @test body.extra_inertia_KA == weighed_body.extra_inertia_KA
     @test isempty(wing_mass_shares(weighed, 1, set.mass))
+end
+
+"""A rigid wing framed as `framed_wing` frames it, weighed as the mesh its settings name."""
+struct MeshWing <: AbstractModel end
+MESH_COMS = Dict("kite.obj" => [0.5, 0.0, 5.3])
+MESH_UNIT_INERTIA = [0.4 0.0 0.02; 0.0 0.1 0.0; 0.02 0.0 0.5]
+KiteGeometry.wing_spec(::MeshWing) = WingSpec(; origin=1, z_ref_points=[1, 3],
+                                              y_ref_points=[2, 1])
+KiteGeometry.wing_spec(::MeshWing, set::Settings) = WingSpec(;
+    origin=1, z_ref_points=[1, 3], y_ref_points=[2, 1], com=MESH_COMS[set.model],
+    unit_inertia=MESH_UNIT_INERTIA)
+
+@testset "a completed wing weighs as its model with the settings gives" begin
+    set = kite_settings()
+    set.model = "kite.obj"
+    system = complete_wings!(framed_wing(zeros(4); extra_mass=2.0, model=MeshWing()), set)
+    body = system.bodies[:wing]
+    R = KiteGeometry.quaternion_to_rotation_matrix(body.Q_KA2ENU)
+    @test isapprox(body.pos_ENU, MESH_COMS["kite.obj"]; rtol=0, atol=1e-12)
+    @test isapprox(body.extra_inertia_KA, R' * (2.0 * MESH_UNIT_INERTIA) * R; rtol=0,
+                   atol=1e-12)
 end
 
 foreach(model -> unregister_model!(model[1], model[2]), SAM_MODELS)
