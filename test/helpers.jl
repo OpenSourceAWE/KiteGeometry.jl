@@ -10,6 +10,55 @@ V3_SYSTEM = joinpath(@__DIR__, "data", "system_config", "v3_system.yml")
 FIXTURE = joinpath(@__DIR__, "data", "structure", "v3_beam_structure.yml")
 FIXTURES = (FIXTURE, joinpath(@__DIR__, "data", "structure", "v3_psm_structure.yml"))
 
+
+"""The system document both vendored V3 structures name."""
+v3_system_document() = YAML.load_file(V3_SYSTEM; dicttype=OrderedDict{String, Any})
+
+"""The definition a parsed V3 structure `document` describes with the V3 system."""
+read_document(document; strict=true) =
+    SystemDefinition(document, v3_system_document(); strict)
+
+"""`system` with its structure and system documents saved to a temporary directory, as
+`save_structures` sets its metadata to name that system file."""
+function saved!(system)
+    directory = mktempdir()
+    save_structures(joinpath(directory, "system.yml"),
+                    joinpath(directory, "structure.yml") => system; name="saved")
+    return system
+end
+
+"""`system` written to YAML, its system document beside it, and read back."""
+yaml_round_trip(system) = from_yaml(to_yaml(system), to_yaml(system_document(system)))
+
+"""`system` written to JSON, its system document beside it, and read back."""
+json_round_trip(system) = from_json(to_json(system), to_json(system_document(system)))
+
+"""The settings the kite in `directory` is authored against."""
+function kite_settings(directory=KITE)
+    set_data_path(directory)
+    return Settings("system.yaml")
+end
+
+"""An authoring block of the columns `headers`, one row per `rows`."""
+function table(headers, rows...)
+    return OrderedDict{String, Any}("headers" => headers,
+                                    "data" => [collect(Any, row) for row in rows])
+end
+
+"""Whether the poses `a` and `b` agree to `atol`."""
+function poses_agree(a, b; atol=1e-9)
+    return all(isapprox.(a.pos, b.pos; atol)) &&
+           all(isapprox.(a.body_pos, b.body_pos; atol)) &&
+           all(isapprox.(a.body_R, b.body_R; atol))
+end
+
+"""Take back the model registered for `block` under `name`, and its default."""
+function unregister_model!(block, name)
+    delete!(KiteGeometry.MODELS, (block, name))
+    get(KiteGeometry.DEFAULT_MODELS, block, nothing) == name &&
+        delete!(KiteGeometry.DEFAULT_MODELS, block)
+end
+
 """The name SymbolicAWEModels registers its default model of each block the V3 structures
 give columns of under."""
 SAM_MODELS = (points="sam_point", segments="spring", spanwise_stations="sam_station",

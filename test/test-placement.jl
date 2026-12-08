@@ -195,6 +195,7 @@ end
     @test (tether.start_point, tether.end_point) == (1, 3)
     place!(system)
     @test placed_length(system, tether) ≈ 12.0 atol=1e-9
+    push!(system.system_tethers, KiteGeometry.system_tether(system, tether))
     document = structure_document(system)
     @test only(document["tethers"]["data"])[2:3] == ["ground", "kcu"]
     read_back = SystemDefinition(document, system_document(system))
