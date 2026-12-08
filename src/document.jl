@@ -130,39 +130,21 @@ function resolve_column(value, reference, indices, row, column)
         throw(ArgumentError("$row, column $column: $(err.msg)"))
     end
 end
-resolve(value, ::Nothing, indices) = value
-resolve(::Nothing, ::Symbol, indices) = nothing
-resolve(::Nothing, ::WeightedRefs, indices) = nothing
-resolve(::Nothing, ::Tuple, indices) = nothing
-function resolve(refs::Union{Tuple, Vector}, target::Symbol, indices)
-    return resolve.(refs, target, (indices,))
+
+"""The model cell `value` with each name or index it holds through `reference` as the index
+of the row it names."""
+function resolve(value, reference, indices)
+    return map_references((ref, target) -> row_index(ref, target, indices), value, reference)
 end
-function resolve(name::AbstractString, target::Symbol, indices)
-    return resolve(Symbol(name), target, indices)
-end
-function resolve(name::Symbol, target::Symbol, indices)
+row_index(name::AbstractString, target, indices) = row_index(Symbol(name), target, indices)
+function row_index(name::Symbol, target, indices)
     haskey(indices[target], name) || throw(ArgumentError("no $target named $name"))
     return indices[target][name]
 end
-function resolve(index::Int, target::Symbol, indices)
+function row_index(index::Int, target, indices)
     index in 1:length(indices[target]) ||
         throw(ArgumentError("no $target at index $index"))
     return index
-end
-function resolve(value, refs::WeightedRefs, indices)
-    return map_weighted(ref -> resolve(ref, refs.block, indices), value)
-end
-function resolve(value, references::Tuple, indices)
-    return [resolve(cell, reference, indices)
-            for (cell, reference) in zip_references(value, references)]
-end
-
-"""The cells of the list `value` paired with the `references` that give their shapes,
-refusing a list of another length."""
-function zip_references(value, references)
-    length(value) == length(references) ||
-        throw(ArgumentError("$value must hold $(length(references)) references"))
-    return zip(value, references)
 end
 
 """
@@ -496,24 +478,14 @@ model's constructor reads the cell back.
 document_cell(value) = value
 document_cell(name::Symbol) = String(name)
 document_cell(values::AbstractVector) = [document_cell(value) for value in Vector(values)]
+document_cell(values::Tuple) = document_cell(collect(values))
 document_cell(rows::StaticMatrix) = [collect(row) for row in eachrow(rows)]
 
-"""`value` as a structure document writes it, a reference into `target` by name."""
-document_value(value, ::Nothing, system) = document_cell(value)
-document_value(::Nothing, ::Symbol, system) = nothing
-document_value(::Nothing, ::WeightedRefs, system) = nothing
-document_value(::Nothing, ::Tuple, system) = nothing
-function document_value(index::Int, target::Symbol, system)
-    return String(getfield(system, target)[index].name)
+"""The model cell `value` as a structure document writes it, each reference it holds through
+`reference` by name."""
+function document_value(value, reference, system)
+    return document_cell(map_references((ref, target) -> row_name(ref, target, system),
+                                        value, reference))
 end
-document_value(name::Union{Symbol, AbstractString}, target::Symbol, system) = String(name)
-function document_value(refs::Union{Tuple, Vector}, target::Symbol, system)
-    return [document_value(ref, target, system) for ref in refs]
-end
-function document_value(value, refs::WeightedRefs, system)
-    return map_weighted(ref -> document_value(ref, refs.block, system), value)
-end
-function document_value(value, references::Tuple, system)
-    return [document_value(cell, reference, system)
-            for (cell, reference) in zip_references(value, references)]
-end
+row_name(index::Int, target, system) = getfield(system, target)[index].name
+row_name(name, target, system) = name
