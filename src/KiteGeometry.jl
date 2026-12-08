@@ -19,7 +19,7 @@ using KiteUtils: KiteUtils, Logger, Settings, SysLog, save_log, wrap2pi
 using LinearAlgebra: Diagonal, I, cross, dot, norm, normalize
 using OrderedCollections: OrderedDict, OrderedSet
 using SHA: sha256
-using StaticArrays: MMatrix, MVector, SMatrix, StaticMatrix, StaticVector, SVector
+using StaticArrays: MMatrix, MVector, SMatrix, StaticMatrix, SVector
 using YAML: YAML
 
 export SystemDefinition, Rows, Metadata, Material, Point, Segment, SpanwiseStation, Pulley,

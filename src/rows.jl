@@ -69,9 +69,6 @@ row has.
 """
 row_index(rows::Rows, name) = rows.indices[Symbol(name)]
 
-"""The position of each row of `rows` by name."""
-name_indices(rows::Rows) = rows.indices
-
 """The position of each element of `rows` by its name, refusing a name of `block` used
 twice."""
 function name_indices(rows, block)

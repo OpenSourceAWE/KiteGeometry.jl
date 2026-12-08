@@ -147,6 +147,10 @@ function row_index(index::Int, target, indices)
     return index
 end
 
+"""`ref`, a name, a one-based index or a list of them, resolved into the row indices `names`
+of `block`; `nothing` for `nothing`."""
+resolve_index(ref, names, block) = resolve(ref, block, NamedTuple{(block,)}((names,)))
+
 """
     SystemDefinition(document::AbstractDict; strict=true)
 
@@ -224,15 +228,9 @@ end
 """The one-based row numbers each component of `block` refers to in `column`."""
 function row_numbers(system, block, column)
     target = REFERENCES[(block, column)]
-    rows = getfield(system, target)
-    return [row_number.(getfield(component, column), (rows,), target)
+    names = getfield(system, target).indices
+    return [resolve_index(getfield(component, column), names, target)
             for component in getfield(system, block)]
-end
-row_number(index::Int, rows, target) = index
-function row_number(name::Symbol, rows, target)
-    index = get(name_indices(rows), name, nothing)
-    isnothing(index) && throw(ArgumentError("no $target named $name"))
-    return index
 end
 
 """
