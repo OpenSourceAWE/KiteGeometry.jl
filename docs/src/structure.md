@@ -180,11 +180,3 @@ model_references
 WeightedRefs
 document_cell
 ```
-
-## Internals
-
-```@autodocs
-Modules = [KiteGeometry]
-Public = false
-Filter = object -> object !== copy
-```
