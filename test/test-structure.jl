@@ -8,7 +8,10 @@ using StaticArrays: MVector, SVector
 using YAML
 
 include("helpers.jl")
-register_model!(:pulleys, "sam_pulley", SamPulley, ("-", "-"); default=true)
+"""The blocks whose V3 stand-ins stay registered through this file: all but tubes, whose
+models its tests register themselves."""
+const STAND_IN_BLOCKS = filter(!=(:tubes), keys(SAM_MODELS))
+register_v3_models!(STAND_IN_BLOCKS)
 
 struct TestBeam <: AbstractModel
     EA::Float64
@@ -56,10 +59,15 @@ end
 LinkedBeam(EA, EI) = LinkedBeam(EA, EI, Float64[])
 KiteGeometry.model_columns(::Type{LinkedBeam}) = (:EA, :EI)
 
-const FIXTURE = joinpath(@__DIR__, "data", "structure", "v3_beam_structure.yml")
-const FIXTURES = (FIXTURE, joinpath(@__DIR__, "data", "structure", "v3_psm_structure.yml"))
-
-fixture_document() = YAML.load_file(FIXTURE; dicttype=OrderedDict{String, Any})
+"""The V3 beam document, its tubes carrying only the schema's columns."""
+function fixture_document()
+    document = YAML.load_file(FIXTURE; dicttype=OrderedDict{String, Any})
+    tubes = document["tubes"]
+    schema = findall(header -> Symbol(header) in fieldnames(Tube), tubes["headers"])
+    tubes["headers"], tubes["units"] = tubes["headers"][schema], tubes["units"][schema]
+    tubes["data"] = [row[schema] for row in tubes["data"]]
+    return document
+end
 
 """`f()` with `TestBeam` registered as the tube model `test_beam`."""
 function with_test_beam(f)
@@ -98,7 +106,7 @@ end
 
 @testset "every component builds from the vendored example" begin
     document = fixture_document()
-    system = load_structure(FIXTURE)
+    system = with_v3_models(() -> load_structure(FIXTURE), (:tubes,))
     for block in keys(BLOCKS)
         @test length(getfield(system, block)) == length(document[String(block)]["data"])
     end
@@ -109,7 +117,7 @@ end
     @test system.materials[system.segments[1].material].law == "linear"
     @test system.materials[system.tubes[1].material].parameters["C19"] == 0.0918
     @test point.pos_ENU isa MVector{3, Float64}
-    @test all(tube -> tube isa Tube{NoModel}, system.tubes)
+    @test !any(tube -> tube isa Tube{NoModel}, system.tubes)
     face = system.canopy_faces[1]
     @test system.wings[face.wing].name == Symbol(document["canopy_faces"]["data"][1][2])
     @test system.spanwise_stations[1].wing == face.wing
@@ -118,24 +126,25 @@ end
 end
 
 @testset "both awesIO V3 documents write back equal, through YAML and JSON as well" begin
-    for path in FIXTURES
-        document = YAML.load_file(path; dicttype=OrderedDict{String, Any})
-        system = load_structure(path)
-        @test structure_document(system) == document
-        @test structure_document(yaml_round_trip(system)) == document
-        @test structure_document(json_round_trip(system)) == document
-        @test structure_document(KiteGeometry.definition(to_json(system),
-                                                          to_json(system_document(system)))) ==
-              document
+    with_v3_models((:tubes,)) do
+        for path in FIXTURES
+            document = YAML.load_file(path; dicttype=OrderedDict{String, Any})
+            system = load_structure(path)
+            @test structure_document(system) == document
+            @test structure_document(yaml_round_trip(system)) == document
+            @test structure_document(json_round_trip(system)) == document
+            written = KiteGeometry.definition(to_json(system), to_json(system_document(system)))
+            @test structure_document(written) == document
+        end
     end
 end
 
 @testset "an optional column a document leaves out is written back left out" begin
     document = fixture_document()
     points = document["points"]
-    pop!(points["headers"])
-    pop!(points["units"])
-    foreach(pop!, points["data"])
+    column = findfirst(==("extra_mass"), points["headers"])
+    foreach(cells -> deleteat!(cells, column), (points["headers"], points["units"]))
+    foreach(row -> deleteat!(row, column), points["data"])
     system = read_document(document)
     @test all(point -> isnothing(point.extra_mass), system.points)
     @test structure_document(system) == document
@@ -392,7 +401,9 @@ allocated_stiffness_write(tube, stiffness) = @allocated tube.EA = stiffness
 end
 
 @testset "rows and models are equal, and hash alike, where every field is" begin
-    one, other = load_structure(FIXTURE), load_structure(FIXTURE)
+    one, other = with_v3_models((:tubes,)) do
+        return load_structure(FIXTURE), load_structure(FIXTURE)
+    end
     @test one.points == other.points
     @test hash(one.points[1]) == hash(other.points[1])
     other.points[1].extra_mass = something(one.points[1].extra_mass, 0.0) + 1
@@ -559,9 +570,9 @@ end
     @test allocated_lookup(records, :back) == 0
 end
 
-@testset "metadata by keyword defaults to this awesIO version and an empty checksum" begin
+@testset "metadata by keyword defaults to this awesIO version and an empty checksums" begin
     @test Metadata(; name="small", n_points=2) ==
-          Metadata("small", "", "", AWESIO_VERSION, "structure_schema.yml", 2, "")
+          Metadata("small", "", "", AWESIO_VERSION, "structure_schema.yml", 2, "", "", "")
 end
 
 @testset "a point count the points disagree with is refused" begin
@@ -641,6 +652,7 @@ KiteGeometry.model_references(::Type{Anchored}) =
     (anchor=:points, ref_points=(WeightedRefs(:points), WeightedRefs(:points)))
 
 @testset "a tool's reference columns are names in a document, indices in a definition" begin
+    unregister_v3_models!((:points,))
     register_model!(:points, "anchored", Anchored, ("-", "-"); default=true)
     try
         model = Anchored(1, [2, [Any[1, 0.25], Any["kite", 0.75]]])
@@ -671,7 +683,8 @@ KiteGeometry.model_references(::Type{Anchored}) =
             refused(model))
     finally
         unregister_model!(:points, "anchored")
+        register_v3_models!((:points,))
     end
 end
 
-unregister_model!(:pulleys, "sam_pulley")
+unregister_v3_models!(STAND_IN_BLOCKS)

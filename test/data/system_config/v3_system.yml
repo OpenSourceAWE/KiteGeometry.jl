@@ -1,7 +1,7 @@
 metadata:
   name: v3_kite
   description: "The materials and the tethers of the TU Delft V3 kite as V3Kite.jl's Timoshenko-beam and particle-lattice projects build it. The two projects carry a different main tether, so the file lists both, each named as its structure names it."
-  note: "Written by OpenSourceAWE/KiteGeometry.jl@37d5c4d reading and writing, under OpenSourceAWE/SymbolicAWEModels.jl@e89cbb4, the files of OpenSourceAWE/V3Kite.jl@fd73944: `data/struc_geometry_beam.yaml` under `data/system_beam.yaml` and `data/struc_geometry.yaml` under `data/system_psm.yaml`."
+  note: "Written by OpenSourceAWE/KiteGeometry.jl@7a9ab21 reading and writing, under OpenSourceAWE/SymbolicAWEModels.jl@cc84926, the files of OpenSourceAWE/V3Kite.jl@450c433: `data/struc_geometry_beam.yaml` under `data/system_beam.yaml` and `data/struc_geometry.yaml` under `data/system_psm.yaml`."
   awesIO_version: "0.1.0"
   schema: system_schema.yml
 materials:
@@ -765,6 +765,1038 @@ components:
       structure:
         length: 250.00000000000006
         diameter: 0.004
+        material: bridle_line
+    - name: ab1_a
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_57
+        lower_tether_joint:
+          id: bridle_59
+      structure:
+        length: 0.17183203886246987
+        diameter: 0.002
+        material: bridle_line
+    - name: ab1_b
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_59
+        lower_tether_joint:
+          id: bridle_60
+      structure:
+        length: 0.15814241371284146
+        diameter: 0.002
+        material: bridle_line
+    - name: ab1_2_a
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_91
+        lower_tether_joint:
+          id: bridle_93
+      structure:
+        length: 0.17183203886246987
+        diameter: 0.002
+        material: bridle_line
+    - name: ab1_2_b
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_93
+        lower_tether_joint:
+          id: bridle_94
+      structure:
+        length: 0.15814241371284146
+        diameter: 0.002
+        material: bridle_line
+    - name: ab2_a
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_58
+        lower_tether_joint:
+          id: bridle_61
+      structure:
+        length: 0.13728678730960783
+        diameter: 0.002
+        material: bridle_line
+    - name: ab2_b
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_61
+        lower_tether_joint:
+          id: bridle_63
+      structure:
+        length: 0.1226633915925616
+        diameter: 0.002
+        material: bridle_line
+    - name: ab2_2_a
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_92
+        lower_tether_joint:
+          id: bridle_95
+      structure:
+        length: 0.13728678730960783
+        diameter: 0.002
+        material: bridle_line
+    - name: ab2_2_b
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_95
+        lower_tether_joint:
+          id: bridle_97
+      structure:
+        length: 0.1226633915925616
+        diameter: 0.002
+        material: bridle_line
+    - name: ab3_a
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_62
+        lower_tether_joint:
+          id: bridle_64
+      structure:
+        length: 0.14102996409495266
+        diameter: 0.002
+        material: bridle_line
+    - name: ab3_b
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_64
+        lower_tether_joint:
+          id: bridle_65
+      structure:
+        length: 0.11887458781039095
+        diameter: 0.002
+        material: bridle_line
+    - name: ab3_2_a
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_96
+        lower_tether_joint:
+          id: bridle_98
+      structure:
+        length: 0.14102996409495266
+        diameter: 0.002
+        material: bridle_line
+    - name: ab3_2_b
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_98
+        lower_tether_joint:
+          id: bridle_99
+      structure:
+        length: 0.11887458781039095
+        diameter: 0.002
+        material: bridle_line
+    - name: ab4_a
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_69
+        lower_tether_joint:
+          id: bridle_73
+      structure:
+        length: 0.11843557711411777
+        diameter: 0.002
+        material: bridle_line
+    - name: ab4_b
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_73
+        lower_tether_joint:
+          id: bridle_75
+      structure:
+        length: 0.10155510805968439
+        diameter: 0.002
+        material: bridle_line
+    - name: ab4_2_a
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_103
+        lower_tether_joint:
+          id: bridle_107
+      structure:
+        length: 0.11843557711411777
+        diameter: 0.002
+        material: bridle_line
+    - name: ab4_2_b
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_107
+        lower_tether_joint:
+          id: bridle_109
+      structure:
+        length: 0.10155510805968439
+        diameter: 0.002
+        material: bridle_line
+    - name: c1
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_128
+        lower_tether_joint:
+          id: bridle_134
+      structure:
+        length: 0.4449948495189488
+        diameter: 0.002
+        material: bridle_line
+    - name: c1_2
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_131
+        lower_tether_joint:
+          id: bridle_137
+      structure:
+        length: 0.4449948495189488
+        diameter: 0.002
+        material: bridle_line
+    - name: d1
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_134
+        lower_tether_joint:
+          id: bridle_76
+      structure:
+        length: 0.40495708168386824
+        diameter: 0.002
+        material: bridle_line
+    - name: d1_2
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_137
+        lower_tether_joint:
+          id: bridle_110
+      structure:
+        length: 0.40495708168386824
+        diameter: 0.002
+        material: bridle_line
+    - name: c2
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_129
+        lower_tether_joint:
+          id: bridle_135
+      structure:
+        length: 0.4000233711530483
+        diameter: 0.002
+        material: bridle_line
+    - name: c2_2
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_132
+        lower_tether_joint:
+          id: bridle_138
+      structure:
+        length: 0.4000233711530483
+        diameter: 0.002
+        material: bridle_line
+    - name: d2
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_135
+        lower_tether_joint:
+          id: bridle_77
+      structure:
+        length: 0.3750064984835578
+        diameter: 0.002
+        material: bridle_line
+    - name: d2_2
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_138
+        lower_tether_joint:
+          id: bridle_111
+      structure:
+        length: 0.3750064984835578
+        diameter: 0.002
+        material: bridle_line
+    - name: c3
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_130
+        lower_tether_joint:
+          id: bridle_136
+      structure:
+        length: 0.4000384718083154
+        diameter: 0.002
+        material: bridle_line
+    - name: c3_2
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_133
+        lower_tether_joint:
+          id: bridle_139
+      structure:
+        length: 0.4000384718083154
+        diameter: 0.002
+        material: bridle_line
+    - name: d3
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_136
+        lower_tether_joint:
+          id: bridle_78
+      structure:
+        length: 0.3699891690714294
+        diameter: 0.002
+        material: bridle_line
+    - name: d3_2
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_139
+        lower_tether_joint:
+          id: bridle_112
+      structure:
+        length: 0.3699891690714294
+        diameter: 0.002
+        material: bridle_line
+    - name: abcd1_a
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_59
+        lower_tether_joint:
+          id: bridle_66
+      structure:
+        length: 1.7308799693556987
+        diameter: 0.002
+        material: bridle_line
+    - name: abcd1_b
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_66
+        lower_tether_joint:
+          id: bridle_134
+      structure:
+        length: 1.530193687850307
+        diameter: 0.002
+        material: bridle_line
+    - name: abcd1_2_a
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_93
+        lower_tether_joint:
+          id: bridle_100
+      structure:
+        length: 1.7308799693556987
+        diameter: 0.002
+        material: bridle_line
+    - name: abcd1_2_b
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_100
+        lower_tether_joint:
+          id: bridle_137
+      structure:
+        length: 1.530193687850307
+        diameter: 0.002
+        material: bridle_line
+    - name: abcd2_a
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_61
+        lower_tether_joint:
+          id: bridle_67
+      structure:
+        length: 1.7454676476369113
+        diameter: 0.002
+        material: bridle_line
+    - name: abcd2_b
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_67
+        lower_tether_joint:
+          id: bridle_135
+      structure:
+        length: 1.5724789290131005
+        diameter: 0.002
+        material: bridle_line
+    - name: abcd2_2_a
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_95
+        lower_tether_joint:
+          id: bridle_101
+      structure:
+        length: 1.7454676476369113
+        diameter: 0.002
+        material: bridle_line
+    - name: abcd2_2_b
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_101
+        lower_tether_joint:
+          id: bridle_138
+      structure:
+        length: 1.5724789290131005
+        diameter: 0.002
+        material: bridle_line
+    - name: abcd3_a
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_64
+        lower_tether_joint:
+          id: bridle_74
+      structure:
+        length: 1.7635217341105296
+        diameter: 0.002
+        material: bridle_line
+    - name: abcd3_b
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_74
+        lower_tether_joint:
+          id: bridle_136
+      structure:
+        length: 1.5439450246855833
+        diameter: 0.002
+        material: bridle_line
+    - name: abcd3_2_a
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_98
+        lower_tether_joint:
+          id: bridle_108
+      structure:
+        length: 1.7635217341105296
+        diameter: 0.002
+        material: bridle_line
+    - name: abcd3_2_b
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_108
+        lower_tether_joint:
+          id: bridle_139
+      structure:
+        length: 1.5439450246855833
+        diameter: 0.002
+        material: bridle_line
+    - name: a1
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_66
+        lower_tether_joint:
+          id: bridle_68
+      structure:
+        length: 1.8600761490781406
+        diameter: 0.003
+        material: bridle_line
+    - name: a1_2
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_100
+        lower_tether_joint:
+          id: bridle_102
+      structure:
+        length: 1.8600761490781406
+        diameter: 0.003
+        material: bridle_line
+    - name: a2
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_67
+        lower_tether_joint:
+          id: bridle_68
+      structure:
+        length: 1.7980687140832339
+        diameter: 0.003
+        material: bridle_line
+    - name: a2_2
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_101
+        lower_tether_joint:
+          id: bridle_102
+      structure:
+        length: 1.7980687140832339
+        diameter: 0.003
+        material: bridle_line
+    - name: a3
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_74
+        lower_tether_joint:
+          id: bridle_72
+      structure:
+        length: 1.791024131348792
+        diameter: 0.003
+        material: bridle_line
+    - name: a3_2
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_108
+        lower_tether_joint:
+          id: bridle_106
+      structure:
+        length: 1.791024131348792
+        diameter: 0.003
+        material: bridle_line
+    - name: a4
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_73
+        lower_tether_joint:
+          id: bridle_72
+      structure:
+        length: 2.8769422812419445
+        diameter: 0.003
+        material: bridle_line
+    - name: a4_2
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_107
+        lower_tether_joint:
+          id: bridle_106
+      structure:
+        length: 2.8769422812419445
+        diameter: 0.003
+        material: bridle_line
+    - name: ai
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_68
+        lower_tether_joint:
+          id: bridle_70
+      structure:
+        length: 3.6701652369551794
+        diameter: 0.005
+        material: bridle_line
+    - name: ai_2
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_102
+        lower_tether_joint:
+          id: bridle_104
+      structure:
+        length: 3.6701652369551794
+        diameter: 0.005
+        material: bridle_line
+    - name: aii
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_72
+        lower_tether_joint:
+          id: bridle_70
+      structure:
+        length: 3.3599795249052744
+        diameter: 0.005
+        material: bridle_line
+    - name: aii_2
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_106
+        lower_tether_joint:
+          id: bridle_104
+      structure:
+        length: 3.3599795249052744
+        diameter: 0.005
+        material: bridle_line
+    - name: br1
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_90
+        lower_tether_joint:
+          id: bridle_83
+      structure:
+        length: 4.407177266507384
+        diameter: 0.002
+        material: bridle_line
+    - name: br1_2
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_124
+        lower_tether_joint:
+          id: bridle_117
+      structure:
+        length: 4.407177266507384
+        diameter: 0.002
+        material: bridle_line
+    - name: br2
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_89
+        lower_tether_joint:
+          id: bridle_83
+      structure:
+        length: 4.179867942846673
+        diameter: 0.002
+        material: bridle_line
+    - name: br2_2
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_123
+        lower_tether_joint:
+          id: bridle_117
+      structure:
+        length: 4.179867942846673
+        diameter: 0.002
+        material: bridle_line
+    - name: br3
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_88
+        lower_tether_joint:
+          id: bridle_82
+      structure:
+        length: 4.093820313325051
+        diameter: 0.002
+        material: bridle_line
+    - name: br3_2
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_122
+        lower_tether_joint:
+          id: bridle_116
+      structure:
+        length: 4.093820313325051
+        diameter: 0.002
+        material: bridle_line
+    - name: br4
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_87
+        lower_tether_joint:
+          id: bridle_82
+      structure:
+        length: 3.5498507270677835
+        diameter: 0.002
+        material: bridle_line
+    - name: br4_2
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_121
+        lower_tether_joint:
+          id: bridle_116
+      structure:
+        length: 3.5498507270677835
+        diameter: 0.002
+        material: bridle_line
+    - name: brii
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_83
+        lower_tether_joint:
+          id: bridle_81
+      structure:
+        length: 2.332979915595124
+        diameter: 0.002
+        material: bridle_line
+    - name: brii_2
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_117
+        lower_tether_joint:
+          id: bridle_115
+      structure:
+        length: 2.332979915595124
+        diameter: 0.002
+        material: bridle_line
+    - name: bri
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_82
+        lower_tether_joint:
+          id: bridle_81
+      structure:
+        length: 2.045037021002999
+        diameter: 0.002
+        material: bridle_line
+    - name: bri_2
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_116
+        lower_tether_joint:
+          id: bridle_115
+      structure:
+        length: 2.045037021002999
+        diameter: 0.002
+        material: bridle_line
+    - name: brmain_1
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_81
+        lower_tether_joint:
+          id: bridle_80
+      structure:
+        length: 0.6099703746463477
+        diameter: 0.002
+        material: bridle_line
+    - name: brmain_1_2
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_115
+        lower_tether_joint:
+          id: bridle_114
+      structure:
+        length: 0.6099703746463477
+        diameter: 0.002
+        material: bridle_line
+    - name: brmain_ext
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_80
+        lower_tether_joint:
+          id: bridle_79
+      structure:
+        length: 0.06999648459922829
+        diameter: 0.002
+        material: bridle_line
+    - name: brmain_ext_2
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_114
+        lower_tether_joint:
+          id: bridle_113
+      structure:
+        length: 0.06999648459922829
+        diameter: 0.002
+        material: bridle_line
+    - name: aiii_a
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_70
+        lower_tether_joint:
+          id: bridle_71
+      structure:
+        length: 5.748980160758012
+        diameter: 0.002
+        material: bridle_line
+    - name: aiii_b
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_71
+        lower_tether_joint:
+          id: bridle_80
+      structure:
+        length: 5.670637063594225
+        diameter: 0.002
+        material: bridle_line
+    - name: aiii_2_a
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_104
+        lower_tether_joint:
+          id: bridle_105
+      structure:
+        length: 5.748980160758012
+        diameter: 0.002
+        material: bridle_line
+    - name: aiii_2_b
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_105
+        lower_tether_joint:
+          id: bridle_114
+      structure:
+        length: 5.670637063594225
+        diameter: 0.002
+        material: bridle_line
+    - name: a5
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_71
+        lower_tether_joint:
+          id: bridle_53
+      structure:
+        length: 0.23397230289218957
+        diameter: 0.002
+        material: bridle_line
+    - name: a5_2
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_105
+        lower_tether_joint:
+          id: bridle_3
+      structure:
+        length: 0.23397230289218957
+        diameter: 0.002
+        material: bridle_line
+    - name: amain
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_70
+        lower_tether_joint:
+          id: kcu
+      structure:
+        length: 3.9029821232401956
+        diameter: 0.006
+        material: bridle_line
+    - name: amain_2
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_104
+        lower_tether_joint:
+          id: kcu
+      structure:
+        length: 3.9029821232401956
+        diameter: 0.006
+        material: bridle_line
+    - name: brmain_3_a
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_114
+        lower_tether_joint:
+          id: bridle_119
+      structure:
+        length: 4.9225512160597695
+        diameter: 0.004
+        material: bridle_line
+    - name: brmain_3_b
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_119
+        lower_tether_joint:
+          id: bridle_126
+      structure:
+        length: 7.245822270197827
+        diameter: 0.004
+        material: bridle_line
+    - name: brmain_3_2_a
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_80
+        lower_tether_joint:
+          id: bridle_85
+      structure:
+        length: 4.9225512160597695
+        diameter: 0.004
+        material: bridle_line
+    - name: brmain_3_2_b
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_85
+        lower_tether_joint:
+          id: bridle_127
+      structure:
+        length: 7.245822270197827
+        diameter: 0.004
+        material: bridle_line
+    - name: m_line_a
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_125
+        lower_tether_joint:
+          id: bridle_113
+      structure:
+        length: 1.940471563575144
+        diameter: 0.004
+        material: bridle_line
+    - name: m_line_b
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_113
+        lower_tether_joint:
+          id: bridle_126
+      structure:
+        length: 2.9155727650836476
+        diameter: 0.004
+        material: bridle_line
+    - name: m_line_2_a
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_125
+        lower_tether_joint:
+          id: bridle_79
+      structure:
+        length: 1.940471563575144
+        diameter: 0.004
+        material: bridle_line
+    - name: m_line_2_b
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_79
+        lower_tether_joint:
+          id: bridle_127
+      structure:
+        length: 2.9155727650836476
+        diameter: 0.004
+        material: bridle_line
+    - name: br5
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_119
+        lower_tether_joint:
+          id: bridle_120
+      structure:
+        length: 0.8249170261305067
+        diameter: 0.002
+        material: bridle_line
+    - name: br5_2
+      type: non_conductive_tether
+      version: 1.0
+      joints:
+        upper_tether_joint:
+          id: bridle_85
+        lower_tether_joint:
+          id: bridle_86
+      structure:
+        length: 0.8249170261305067
+        diameter: 0.002
         material: bridle_line
     - name: "1"
       type: non_conductive_tether

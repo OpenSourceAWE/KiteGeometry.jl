@@ -285,7 +285,7 @@ end
 @testset "every authoring system writes a document the vendored schema accepts" begin
     @test length(AUTHORING_SYSTEMS) == 2
     for file in AUTHORING_SYSTEMS
-        system = load_kite(file)
+        system = saved!(load_kite(file))
         @test isnothing(validate(SCHEMA, structure_document(system)))
         @test isnothing(validate(SCHEMA, JSON.parse(to_json(system))))
         @test length(system.canopy_faces) == 2
@@ -500,7 +500,7 @@ end
 
 @testset "SAM's columns read into the models it registers and are written back" begin
     authored = YAML.load_file(joinpath(KITE, "rigid_structural_geometry.yaml"))["points"]
-    system = load_edited(add_timoshenko_tube!)
+    system = saved!(load_edited(add_timoshenko_tube!))
     @test system.points[1] isa Point{SamPoint}
     @test only(system.tubes).model == Timoshenko(120.0, 80.0, 0.85)
     document = JSON.parse(to_json(system))
@@ -605,7 +605,7 @@ end
     @test unique(column(faces, "wing")) == column(document["wings"], "name")
     @test unique(column(expected, "wing")) == column(golden["wings"], "name")
     @test isnothing(only(system.wings).canopy_material)
-    @test isnothing(validate(SCHEMA, JSON.parse(to_json(system))))
+    @test isnothing(validate(SCHEMA, JSON.parse(to_json(saved!(system)))))
 end
 
 """The authoring YAML of each system SymbolicAWEModels' placed pose is recorded for."""

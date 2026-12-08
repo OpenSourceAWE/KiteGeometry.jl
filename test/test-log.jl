@@ -6,9 +6,8 @@ using KiteUtils: Logger, SysState, load_log, log!, save_log
 include("helpers.jl")
 
 @testset "a log saved with a system definition reads it back" begin
-    with_default_model(:pulleys, "sam_pulley", SamPulley, ("-", "-")) do
-        system = load_structure(joinpath(@__DIR__, "data", "structure",
-                                         "v3_beam_structure.yml"))
+    with_v3_models() do
+        system = load_structure(FIXTURE)
         logger = Logger(3, 2)
         log!(logger, SysState(3))
         path = mktempdir()
