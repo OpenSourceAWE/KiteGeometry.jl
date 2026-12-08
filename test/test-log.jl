@@ -3,7 +3,7 @@
 
 using KiteUtils: Logger, SysState, load_log, log!, save_log
 
-include("models.jl")
+include("helpers.jl")
 
 @testset "a log saved with a system definition reads it back" begin
     with_default_model(:pulleys, "sam_pulley", SamPulley, ("-", "-")) do

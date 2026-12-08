@@ -3,16 +3,14 @@
 
 using JSON
 using JSONSchema: Schema, validate
-using KiteUtils: Settings, set_data_path
 using KiteGeometry: quaternion_to_rotation_matrix
 using LinearAlgebra: cross, norm
 using OrderedCollections: OrderedDict
 using StaticArrays: SVector
 using YAML
 
-include("models.jl")
+include("helpers.jl")
 
-KITE = joinpath(@__DIR__, "data", "2plate_kite")
 AUTHORING_SYSTEMS = filter(endswith("_structural_geometry.yaml"), readdir(KITE))
 SCHEMA = Schema(YAML.load_file(joinpath(pkgdir(KiteGeometry), "src", "awesio",
                                          "structure_schema.yml")))
@@ -113,12 +111,6 @@ function without_sam_models(f, blocks...)
 end
 
 register_sam_models!()
-
-"""The settings the kite in `directory` is authored against."""
-function kite_settings(directory=KITE)
-    set_data_path(directory)
-    return Settings("system.yaml")
-end
 
 """The 2-plate kite of the authoring `file`, loaded and placed, and its transforms."""
 load_kite_transforms(file) = load_authoring(joinpath(KITE, file); set=kite_settings())
@@ -377,13 +369,13 @@ end
 
 """`data` with two bodies and the `timoshenko` tube `strut` between them."""
 function add_timoshenko_tube!(data)
-    data["bodies"] = Dict("headers" => ["name", "extra_mass", "pos", "inertia_principal"],
-                          "data" => [["strut_a", 1.0, [0.0, 0.0, 1.0], [1.0, 1.0, 1.0]],
-                                     ["strut_b", 1.0, [0.0, 1.0, 1.0], [1.0, 1.0, 1.0]]])
-    data["tubes"] = Dict("headers" => ["name", "bodies", "diameter", "pressure", "law",
-                                       "model", "EI", "GJ", "shear_coeff"],
-                         "data" => [["strut", ["strut_a", "strut_b"], 0.1, 0.3,
-                                     "breukels2011", "timoshenko", 120.0, 80.0, 0.85]])
+    data["bodies"] = table(["name", "extra_mass", "pos", "inertia_principal"],
+                           ["strut_a", 1.0, [0.0, 0.0, 1.0], [1.0, 1.0, 1.0]],
+                           ["strut_b", 1.0, [0.0, 1.0, 1.0], [1.0, 1.0, 1.0]])
+    data["tubes"] = table(["name", "bodies", "diameter", "pressure", "law", "model", "EI",
+                           "GJ", "shear_coeff"],
+                          ["strut", ["strut_a", "strut_b"], 0.1, 0.3, "breukels2011",
+                           "timoshenko", 120.0, 80.0, 0.85])
     return data
 end
 
@@ -459,8 +451,7 @@ end
 end
 
 @testset "a line segment carries the material its line resolves to" begin
-    set_data_path(joinpath(@__DIR__, "data", "2plate_kite"))
-    set = Settings("system.yaml")
+    set = kite_settings()
     segment(name; line...) = KiteGeometry.line_segment(name, (:ground, :kite), set;
                                                        model=NoModel(), line...)
     by_law = segment(:bridle; unit_stiffness="rope", density=970.0).material
@@ -472,14 +463,13 @@ end
 end
 
 @testset "a tether of a callable stiffness expands to segments reading that force law" begin
-    set_data_path(joinpath(@__DIR__, "data", "2plate_kite"))
     force_law(strain) = 1.0e5 * strain
     tether_end(name, pos) = Point(; name, extra_mass=0.0, pos_ENU=pos)
     points = [tether_end(:ground, [0.0, 0.0, 0.0]), tether_end(:kite, [0.0, 0.0, 30.0])]
     segments = Segment[]
     point_transforms = Union{Nothing, NameRef}[nothing, nothing]
     tether = KiteGeometry.expand_tether!(points, segments, point_transforms, :main, :ground,
-                                         :kite, 3, Settings("system.yaml");
+                                         :kite, 3, kite_settings();
                                          init=(; init_stretched_length=33.0),
                                          model=KiteGeometry.default_row_model(:tethers),
                                          segment_model=SamSpring(5.0, nothing, nothing,
@@ -573,8 +563,8 @@ end
 end
 
 @testset "an unread block is kept as an extra block, an empty one dropped" begin
-    surfaces = Dict("headers" => ["name", "point_idx", "x_airf", "y_airf", "area"],
-                    "data" => [["main", "kcu", [1, 0, 0], [0, 1, 0], 10.18]])
+    surfaces = table(["name", "point_idx", "x_airf", "y_airf", "area"],
+                     ["main", "kcu", [1, 0, 0], [0, 1, 0], 10.18])
     system = load_edited() do data
         data["surfaces"] = surfaces
         data["groups"] = Dict("headers" => ["idx", "point_idxs"], "data" => nothing)

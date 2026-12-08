@@ -1,6 +1,30 @@
 # SPDX-FileCopyrightText: 2026 Bart van de Lint
 # SPDX-License-Identifier: MIT
 
+using KiteUtils: Settings, set_data_path
+using OrderedCollections: OrderedDict
+
+KITE = joinpath(@__DIR__, "data", "2plate_kite")
+
+"""The settings the kite in `directory` is authored against."""
+function kite_settings(directory=KITE)
+    set_data_path(directory)
+    return Settings("system.yaml")
+end
+
+"""An authoring block of the columns `headers`, one row per `rows`."""
+function table(headers, rows...)
+    return OrderedDict{String, Any}("headers" => headers,
+                                    "data" => [collect(Any, row) for row in rows])
+end
+
+"""Whether the poses `a` and `b` agree to `atol`."""
+function poses_agree(a, b; atol=1e-9)
+    return all(isapprox.(a.pos, b.pos; atol)) &&
+           all(isapprox.(a.body_pos, b.body_pos; atol)) &&
+           all(isapprox.(a.body_R, b.body_R; atol))
+end
+
 """Take back the model registered for `block` under `name`, and its default."""
 function unregister_model!(block, name)
     delete!(KiteGeometry.MODELS, (block, name))

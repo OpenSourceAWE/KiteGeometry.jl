@@ -2,35 +2,27 @@
 # SPDX-License-Identifier: MIT
 
 using KiteGeometry: base_position, calc_R_t_to_w, radial_direction, turn!, turn_rotation
-using KiteUtils: Settings, set_data_path
 using LinearAlgebra: I, norm, normalize
 using Symbolics: Symbolics, @variables
 using YAML
 
-include("models.jl")
+include("helpers.jl")
 
 """The chained-transform system with `edit` applied to its parsed authoring YAML, loaded
 and placed, and its transforms."""
 function load_chained(edit=identity)
-    set_data_path(joinpath(@__DIR__, "data", "2plate_kite"))
+    set = kite_settings()
     data = YAML.load_file(joinpath(@__DIR__, "data", "chained_transforms.yaml"))
     edit(data)
     path = joinpath(mktempdir(), "chained_transforms.yaml")
     YAML.write_file(path, data)
     return with_default_model(:segments, "spring", SamSpring, SPRING_UNITS) do
-        return load_authoring(path; set=Settings("system.yaml"))
+        return load_authoring(path; set)
     end
 end
 
 """The names of the `rows` at `indices`."""
 row_names(indices, rows) = [rows[index].name for index in indices]
-
-"""Whether the poses `a` and `b` agree to `atol`."""
-function poses_agree(a, b; atol=1e-9)
-    return all(isapprox.(a.pos, b.pos; atol)) &&
-           all(isapprox.(a.body_pos, b.body_pos; atol)) &&
-           all(isapprox.(a.body_R, b.body_R; atol))
-end
 
 """Tilt the kite of the chained system to 48° elevation and -35° heading."""
 function tilt_kite!(transforms)
