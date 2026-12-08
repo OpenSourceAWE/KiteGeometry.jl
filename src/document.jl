@@ -134,18 +134,26 @@ end
 """The model cell `value` with each name or index it holds through `reference` as the index
 of the row it names."""
 function resolve(value, reference, indices)
-    return map_references((ref, target) -> row_index(ref, target, indices), value, reference)
+    return map_references((ref, target) -> reference_index(ref, target, indices), value,
+                          reference)
 end
-row_index(name::AbstractString, target, indices) = row_index(Symbol(name), target, indices)
-function row_index(name::Symbol, target, indices)
+"""The position in `indices` of the row of `target` the reference `ref` names, a name or a
+one-based index, refusing one no row answers to."""
+reference_index(name::AbstractString, target, indices) =
+    reference_index(Symbol(name), target, indices)
+function reference_index(name::Symbol, target, indices)
     haskey(indices[target], name) || throw(ArgumentError("no $target named $name"))
     return indices[target][name]
 end
-function row_index(index::Int, target, indices)
+function reference_index(index::Int, target, indices)
     index in 1:length(indices[target]) ||
         throw(ArgumentError("no $target at index $index"))
     return index
 end
+
+"""`ref`, a name, a one-based index or a list of them, resolved into the row indices `names`
+of `block`; `nothing` for `nothing`."""
+resolve_index(ref, names, block) = resolve(ref, block, NamedTuple{(block,)}((names,)))
 
 """
     SystemDefinition(document::AbstractDict; strict=true)
@@ -224,15 +232,9 @@ end
 """The one-based row numbers each component of `block` refers to in `column`."""
 function row_numbers(system, block, column)
     target = REFERENCES[(block, column)]
-    rows = getfield(system, target)
-    return [row_number.(getfield(component, column), (rows,), target)
+    names = getfield(system, target).indices
+    return [resolve_index(getfield(component, column), names, target)
             for component in getfield(system, block)]
-end
-row_number(index::Int, rows, target) = index
-function row_number(name::Symbol, rows, target)
-    index = get(name_indices(rows), name, nothing)
-    isnothing(index) && throw(ArgumentError("no $target named $name"))
-    return index
 end
 
 """
@@ -484,8 +486,10 @@ document_cell(rows::StaticMatrix) = [collect(row) for row in eachrow(rows)]
 """The model cell `value` as a structure document writes it, each reference it holds through
 `reference` by name."""
 function document_value(value, reference, system)
-    return document_cell(map_references((ref, target) -> row_name(ref, target, system),
-                                        value, reference))
+    return document_cell(map_references(
+        (ref, target) -> reference_name(ref, target, system), value, reference))
 end
-row_name(index::Int, target, system) = getfield(system, target)[index].name
-row_name(name, target, system) = name
+
+"""The name of the row of `target` in `system` the reference `ref` names."""
+reference_name(index::Int, target, system) = getfield(system, target)[index].name
+reference_name(name, target, system) = name

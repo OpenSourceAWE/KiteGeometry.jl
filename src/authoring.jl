@@ -142,14 +142,14 @@ function yaml_variables(data)
 end
 
 """
-    resolve_yaml_variables(data, variables=yaml_variables(data)) -> data
+    resolve_yaml_variables(data, variables) -> data
 
-Apply an optional top-level `variables` block to the rest of the YAML tree and
-drop the block. A variable holding a number, string or list replaces any cell
-written as its name; a variable holding a mapping is a multi-variable and fills
-the columns it names at once. Variables may refer to other variables.
+Apply the optional top-level `variables` block of `data`, read as `variables`, to the rest
+of the YAML tree and drop the block. A variable holding a number, string or list replaces
+any cell written as its name; a variable holding a mapping is a multi-variable and fills the
+columns it names at once. Variables may refer to other variables.
 """
-function resolve_yaml_variables(data, variables=yaml_variables(data))
+function resolve_yaml_variables(data, variables)
     haskey(data, "variables") || return data
     check_variable_names(data, variables)
 
@@ -306,19 +306,18 @@ function yaml_ref_points(value)
 end
 
 """
-    read_rows(data, block, columns; modelled=true, key=String(block)) -> [(row, model)]
+    read_rows(data, block, columns; key=String(block)) -> [(row, model)]
 
 The rows of the table `key` of `data`, none where it is absent or empty, each with the model
-of `block` it reads ([`authoring_model`](@ref)) where `modelled`, else `NoModel`. Refuses a
-filled cell in a column that neither the loader, which reads `columns` and `idx`, nor that
-model reads.
+of `block` it reads ([`authoring_model`](@ref)). Refuses a filled cell in a column that
+neither the loader, which reads `columns` and `idx`, nor that model reads.
 """
-function read_rows(data, block, columns; modelled=true, key=String(block))
+function read_rows(data, block, columns; key=String(block))
     table = get(data, key, nothing)
     rows = isnothing(table) || isnothing(get(table, "data", nothing)) ? NamedTuple[] :
            parse_table(table)
     name_indices([(; name=yaml_row_name(row, i)) for (i, row) in enumerate(rows)], block)
-    models = [modelled ? authoring_model(block, row) : NoModel() for row in rows]
+    models = [authoring_model(block, row) for row in rows]
     unread = OrderedSet{String}()
     read_columns = (:idx, columns...)
     for (row, model) in zip(rows, models)
@@ -478,18 +477,9 @@ end
 
 # ==================== BLOCKS ==================== #
 
-"""The component `ref` names among the `rows` of `block` for `owner`: by name, or by its
-one-based index."""
-function find_row(rows, ref, block, owner)
-    index = ref isa Int ? (ref in eachindex(rows) ? ref : nothing) :
-            findfirst(row -> row.name == ref, rows)
-    isnothing(index) && error("$owner: no $block $ref")
-    return rows[index]
-end
-
 """The points of the `points` block, each with the wing and transform it names, a point
-riding a wing fixed in that wing's body among `wings`."""
-function read_points(data, wings)
+riding a wing fixed in that wing's body."""
+function read_points(data)
     points = Point[]
     point_wings = Union{Nothing, NameRef}[]
     point_transforms = Union{Nothing, NameRef}[]
@@ -506,8 +496,8 @@ function read_points(data, wings)
                 "point $name: a point rides a `body` or a `tube`, not both")
             isnothing(body) && isnothing(tube) && isnothing(wing) && error(
                 "point $name: BODY_STATIC requires a `body`, a `tube` or a `wing` to ride")
-            isnothing(body) && isnothing(tube) &&
-                (body = find_row(wings, wing, "wings", "point $name").body)
+            # a wing's body bears its name and its index (`read_wings`)
+            isnothing(body) && isnothing(tube) && (body = wing)
         elseif !isnothing(body) || !isnothing(tube)
             error("point $name: `body` and `tube` are only valid with type BODY_STATIC")
         end
@@ -706,7 +696,7 @@ function read_transforms(data)
     columns = (:name, :elevation, :azimuth, :heading, :elevation_vel, :azimuth_vel,
                :turn_rate, :base_pos, :base_point_idx, :base_transform_idx, :wing_idx,
                :rot_point_idx)
-    rows = read_rows(data, :transforms, columns; modelled=false)
+    rows = read_rows(data, :transforms, columns)
     return map(enumerate(rows)) do (i, (row, _))
         name = yaml_row_name(row, i)
         (; name, elevation=yaml_radians(row, :elevation, name),
@@ -839,7 +829,7 @@ function load_authoring(authored::AbstractDict; set::Settings, name::AbstractStr
                   "YAML")
     end
     wings, wing_bodies, authored_wings = read_wings(data)
-    points, point_wings, point_transforms = read_points(data, wings)
+    points, point_wings, point_transforms = read_points(data)
     segments = read_segments(data, set)
     tethers = read_tethers!(points, segments, point_transforms, data, set)
     foreach(segment -> name_after_variable!(segment, variables), segments)
@@ -867,11 +857,6 @@ function load_authoring(authored::AbstractDict; set::Settings, name::AbstractStr
     return draft, Rows{Transform}(transforms)
 end
 
-"""`ref` resolved into the indices `names`, `nothing` for `nothing`."""
-function optional_index(ref, names, block)
-    return isnothing(ref) ? nothing : resolve_index(ref, names, block)
-end
-
 """
     resolve_transforms(authored, draft, point_transforms, body_transforms)
 
@@ -882,11 +867,11 @@ its body; one naming a `rot_point` turns that point and heads its first member b
 """
 function resolve_transforms(authored, draft, point_transforms, body_transforms)
     names = name_indices(authored, :transforms)
-    point_names, wing_names = indices_of(draft, :points), indices_of(draft, :wings)
+    point_names, wing_names = draft.points.indices, draft.wings.indices
     return map(enumerate(authored)) do (i, row)
         points = transform_members(point_transforms, names, i)
         bodies = transform_members(body_transforms, names, i)
-        wing = optional_index(row.wing, wing_names, :wings)
+        wing = resolve_index(row.wing, wing_names, :wings)
         rot_point, body = if isnothing(wing)
             optional_rot_point(row.rot_point, point_names),
             isempty(bodies) ? nothing : first(bodies)
@@ -895,8 +880,8 @@ function resolve_transforms(authored, draft, point_transforms, body_transforms)
         end
         Transform(; row.name, row.elevation, row.azimuth, row.heading, row.elevation_vel,
                   row.azimuth_vel, row.turn_rate, row.base_pos,
-                  base_point=optional_index(row.base_point, point_names, :points),
-                  base_transform=optional_index(row.base_transform, names, :transforms),
+                  base_point=resolve_index(row.base_point, point_names, :points),
+                  base_transform=resolve_index(row.base_transform, names, :transforms),
                   rot_point, body, points, bodies)
     end
 end
@@ -909,15 +894,8 @@ end
 """The indices whose transform in `refs`, resolved into the indices `names`, is `i`."""
 function transform_members(refs, names, i)
     return [index for (index, ref) in enumerate(refs)
-            if !isnothing(ref) && resolve_index(ref, names, :transforms) == i]
+            if resolve_index(ref, names, :transforms) == i]
 end
-
-"""Index of each component of `block` of `system` by name."""
-indices_of(system, block) = name_indices(getfield(system, block))
-
-"""`ref` resolved into the indices `names`, 0 for `nothing`."""
-resolve_index(::Nothing, names, block) = 0
-resolve_index(ref, names, block) = resolve(ref, block, NamedTuple{(block,)}((names,)))
 
 """The index of the wing `ref` names for `point`, 0 for none, refusing one that does not
 exist."""
@@ -937,7 +915,7 @@ Refuses a point of `draft` naming in `point_wings` a wing that does not exist
 the station's, or none; a point a tether adds names none.
 """
 function check_point_wings(draft, point_wings)
-    wing_names = indices_of(draft, :wings)
+    wing_names = draft.wings.indices
     point_wing = [point_wing_index(point, get(point_wings, index, nothing), wing_names)
                   for (index, point) in enumerate(draft.points)]
     for station in draft.spanwise_stations, index in station.points

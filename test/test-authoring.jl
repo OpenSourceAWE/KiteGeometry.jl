@@ -675,6 +675,25 @@ function load_with_point_wing(name, wing)
     end
 end
 
+"""The 2-plate kite with its point `le_left` riding the wing `wing` rather than a body."""
+function load_riding_wing(wing)
+    return load_edited() do data
+        points = data["points"]
+        row = points["data"][findfirst(row -> row[1] == "le_left", points["data"])]
+        row[findfirst(==("wing_idx"), points["headers"])] = wing
+        row[findfirst(==("body_idx"), points["headers"])] = nothing
+    end
+end
+
+@testset "a point riding a wing, by name or index, sits in that wing's body" begin
+    for wing in ("main_wing", 1)
+        system = load_riding_wing(wing)
+        @test system.bodies[system.points[:le_left].body].name == :main_wing
+    end
+    @test_throws "points row le_left, column body: no bodies named nowhere" (
+        load_riding_wing("nowhere"))
+end
+
 @testset "0 in a reference column names nothing" begin
     for file in ("tether_wing.yaml", "wing_freefall.yaml", "wing_hanging.yaml")
         @test only(load_case(file).wings).name == :main_wing
