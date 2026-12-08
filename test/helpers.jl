@@ -62,8 +62,8 @@ end
 """The name SymbolicAWEModels registers its default model of each block the V3 structures
 give columns of under."""
 SAM_MODELS = (points="sam_point", segments="spring", spanwise_stations="sam_station",
-              pulleys="sam_pulley", winches="sam_winch", wings="sam_wing", bodies="sam_body",
-              tubes="timoshenko")
+              pulleys="sam_pulley", winches="sam_winch", wings="sam_wing",
+              bodies="sam_body", tubes="timoshenko")
 
 """The columns, each `name => unit`, the V3 structures carry in `block` beyond its own
 fields, in the order each of them carries them."""
@@ -86,18 +86,24 @@ function v3_model_columns(block)
     return columns
 end
 
-"""Registers, as SymbolicAWEModels' default model of each of `blocks`, a stand-in with a
-field of any type per column the V3 structures carry beyond the block's own."""
+"""The name of the stand-in for SymbolicAWEModels' default model of `block`."""
+v3_model_name(block) = Symbol(:V3, join(uppercasefirst.(split(String(block), '_'))))
+
+# A stand-in per block, a field of any type per column the V3 structures carry beyond the
+# block's own.
+for block in keys(SAM_MODELS)
+    fields = (:($(Symbol(column))::Any) for (column, _) in v3_model_columns(block))
+    @eval struct $(v3_model_name(block)) <: AbstractModel
+        $(fields...)
+    end
+end
+
+"""Registers the stand-ins of `blocks` as SymbolicAWEModels' default models."""
 function register_v3_models!(blocks=keys(SAM_MODELS))
     for block in blocks
-        columns = v3_model_columns(block)
-        M = Symbol(:V3, join(uppercasefirst.(split(String(block), '_'))))
-        fields = (:($(Symbol(column))::Any) for (column, _) in columns)
-        @eval struct $M <: AbstractModel
-            $(fields...)
-        end
-        register_model!(block, SAM_MODELS[block], getfield(@__MODULE__, M),
-                        last.(columns); default=true)
+        M = getfield(@__MODULE__, v3_model_name(block))
+        register_model!(block, SAM_MODELS[block], M, last.(v3_model_columns(block));
+                        default=true)
     end
 end
 
