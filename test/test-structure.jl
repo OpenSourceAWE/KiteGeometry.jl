@@ -7,7 +7,7 @@ using OrderedCollections: OrderedDict
 using StaticArrays: MVector, SVector
 using YAML
 
-include("models.jl")
+include("helpers.jl")
 register_model!(:pulleys, "sam_pulley", SamPulley, ("-", "-"); default=true)
 
 struct TestBeam <: AbstractModel
