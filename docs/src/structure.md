@@ -9,7 +9,7 @@ A `SystemDefinition` holds one awesIO structure document and the system document
 
 ```@docs
 SystemDefinition
-Base.copy(::Union{KiteGeometry.Component, AbstractModel, Metadata, SystemDefinition})
+Base.copy(::Union{KiteGeometry.Component, AbstractModel, Metadata, SystemMetadata, SystemDefinition})
 Rows
 KiteGeometry.row_index
 Metadata
