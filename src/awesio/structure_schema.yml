@@ -337,23 +337,26 @@ properties:
       init_stretched_length:
         description: >
           Length the tether is placed at, moving its end that is not held in
-          the world along it, with what hangs from that end.
+          the world along it, with what hangs from that end; null where another
+          init column places it.
         unit: m
         value:
-          $ref: "#/definitions/length"
+          $ref: "#/definitions/optional_non_negative"
       init_tether_force:
         description: >
           Tension the placed tether carries, which sets its segments' rest
-          length from its placed length.
+          length from its placed length; null where another init column places
+          it.
         unit: N
         value:
-          $ref: "#/definitions/non_negative"
+          $ref: "#/definitions/optional_non_negative"
       init_stretch_frac:
         description: >
-          Its segments' rest length as a fraction of the tether's placed length.
+          Its segments' rest length as a fraction of the tether's placed length;
+          null where another init column places it.
         unit: "-"
         value:
-          $ref: "#/definitions/non_negative"
+          $ref: "#/definitions/optional_non_negative"
 
   winches:
     allOf:
@@ -717,3 +720,9 @@ definitions:
   non_negative:
     type: number
     minimum: 0
+
+  optional_non_negative:
+    description: A non-negative number, or null where the row leaves it unset.
+    oneOf:
+      - $ref: "#/definitions/non_negative"
+      - type: "null"

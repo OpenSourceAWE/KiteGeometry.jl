@@ -34,6 +34,7 @@ COLUMN_TYPES = Dict(
     "quaternion" => "MVector{4, Float64}",
     "length" => "Float64",
     "non_negative" => "Float64",
+    "optional_non_negative" => "Union{Nothing, Float64}",
     "material_name" => "NameRef",
     "joints" => "OrderedDict{String, Any}",
 )
