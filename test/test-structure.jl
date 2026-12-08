@@ -215,6 +215,10 @@ end
     @test document_cell([SVector(1, 2), SVector(3, 4)]) isa Vector{Vector{Int}}
 end
 
+@testset "a tuple is written as a plain list cell" begin
+    @test document_cell((:le, 2)) == ["le", 2]
+end
+
 @testset "a model column of names reads Symbols and writes strings" begin
     document = fixture_document()
     tubes = document["tubes"]
