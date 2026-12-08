@@ -289,7 +289,7 @@ end
         @test isnothing(validate(SCHEMA, structure_document(system)))
         @test isnothing(validate(SCHEMA, JSON.parse(to_json(system))))
         @test length(system.canopy_faces) == 2
-        @test structure_document(from_yaml(to_yaml(system))) == structure_document(system)
+        @test structure_document(yaml_round_trip(system)) == structure_document(system)
     end
 end
 
@@ -508,7 +508,7 @@ end
     damping = column(authored, "body_frame_damping")
     @test column(document["points"], "body_frame_damping")[eachindex(damping)] == damping
     @test isnothing(column(document["points"], "model"))
-    @test from_yaml(to_yaml(system)).points[1] isa Point{SamPoint}
+    @test yaml_round_trip(system).points[1] isa Point{SamPoint}
     tubes = document["tubes"]
     @test [column(tubes, header) for header in ("model", "EI", "GJ", "shear_coeff")] ==
           [["timoshenko"], [120.0], [80.0], [0.85]]
@@ -572,7 +572,7 @@ end
     end
     @test collect(keys(system.extras)) == ["surfaces"]
     @test system.extras["surfaces"] == surfaces
-    @test structure_document(from_yaml(to_yaml(system)))["surfaces"] == surfaces
+    @test structure_document(yaml_round_trip(system))["surfaces"] == surfaces
     @test_throws "block metadata is a block of the structure document" load_edited() do data
         data["metadata"] = Dict("author" => "x")
     end
@@ -598,7 +598,7 @@ end
     system, _ = load_authoring(joinpath(v3_psm, "struc_geometry.yaml");
                                set=kite_settings(v3_psm))
     document = structure_document(system)
-    golden = YAML.load_file(joinpath(@__DIR__, "data", "v3_psm_structure.yml"))
+    golden = YAML.load_file(joinpath(@__DIR__, "data", "structure", "v3_psm_structure.yml"))
     faces, expected = document["canopy_faces"], golden["canopy_faces"]
     @test column(faces, "name") == column(expected, "name")
     @test column(faces, "points") == column(expected, "points")
@@ -700,7 +700,7 @@ end
         append!(winches["headers"], ["gear_ratio", "drum_radius"])
         append!(only(winches["data"]), [2.5, 0.2])
     end
-    for winch in (only(system.winches), only(from_yaml(to_yaml(system)).winches))
+    for winch in (only(system.winches), only(yaml_round_trip(system).winches))
         @test (winch.gear_ratio, winch.drum_radius) == (2.5, 0.2)
     end
 end
@@ -760,7 +760,7 @@ model_types(system) = [typeof.(getfield.(getfield(system, block), :model))
 @testset "a row the loader adds carries its block's default model" begin
     for system in (load_kite("particle_structural_geometry.yaml"),
                    load_case("tether_wing.yaml"))
-        @test model_types(from_yaml(to_yaml(system))) == model_types(system)
+        @test model_types(yaml_round_trip(system)) == model_types(system)
         @test all(point -> point.model isa SamPoint, system.points)
         @test all(body -> body.model isa SamBody, system.bodies)
     end

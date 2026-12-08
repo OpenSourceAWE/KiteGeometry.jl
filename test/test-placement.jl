@@ -197,7 +197,7 @@ end
     @test placed_length(system, tether) ≈ 12.0 atol=1e-9
     document = structure_document(system)
     @test only(document["tethers"]["data"])[2:3] == ["ground", "kcu"]
-    read_back = SystemDefinition(document)
+    read_back = SystemDefinition(document, system_document(system))
     @test only(read_back.tethers) == tether
     @test structure_document(read_back) == document
 end
@@ -262,7 +262,7 @@ end
     rider, _ = load_rider_kite()
     @test "fixed" in structure_document(held)["bodies"]["headers"]
     @test !("fixed" in structure_document(rider)["bodies"]["headers"])
-    @test !any(body -> body.fixed, from_yaml(to_yaml(rider)).bodies)
+    @test !any(body -> body.fixed, yaml_round_trip(rider).bodies)
 end
 
 @testset "a point riding a tube on a body or held in the world is refused" begin

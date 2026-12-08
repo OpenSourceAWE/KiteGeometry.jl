@@ -3,8 +3,23 @@
 
 using KiteUtils: Settings, set_data_path
 using OrderedCollections: OrderedDict
+using YAML
 
 KITE = joinpath(@__DIR__, "data", "2plate_kite")
+V3_SYSTEM = joinpath(@__DIR__, "data", "system_config", "v3_system.yml")
+
+"""The system document both vendored V3 structures name."""
+v3_system_document() = YAML.load_file(V3_SYSTEM; dicttype=OrderedDict{String, Any})
+
+"""The definition a parsed V3 structure `document` describes with the V3 system."""
+read_document(document; strict=true) =
+    SystemDefinition(document, v3_system_document(); strict)
+
+"""`system` written to YAML, its system document beside it, and read back."""
+yaml_round_trip(system) = from_yaml(to_yaml(system), to_yaml(system_document(system)))
+
+"""`system` written to JSON, its system document beside it, and read back."""
+json_round_trip(system) = from_json(to_json(system), to_json(system_document(system)))
 
 """The settings the kite in `directory` is authored against."""
 function kite_settings(directory=KITE)

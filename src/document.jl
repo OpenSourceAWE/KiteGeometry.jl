@@ -522,6 +522,9 @@ end
 
 """`material` as an entry of a system document's `materials`."""
 function material_entry(material)
+    writable(material.parameters) || throw(ArgumentError(
+        "materials row $(material.name), column parameters: YAML and JSON cannot write " *
+        "$(repr(material.parameters)) back"))
     return OrderedDict{String, Any}("name" => String(material.name), "law" => material.law,
                                     "parameters" => material.parameters)
 end
