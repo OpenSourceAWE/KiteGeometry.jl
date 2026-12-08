@@ -22,8 +22,8 @@ using SHA: sha256
 using StaticArrays: MMatrix, MVector, SMatrix, StaticMatrix, SVector
 using YAML: YAML
 
-export SystemDefinition, Rows, Metadata, SystemMetadata, Material, SystemTether, Point, Segment, SpanwiseStation, Pulley,
-       Tether, Winch, Wing, CanopyFace, Body, Tube, pos_KA
+export SystemDefinition, Rows, Metadata, SystemMetadata, Material, SystemTether, Point,
+       Segment, SpanwiseStation, Pulley, Tether, Winch, Wing, CanopyFace, Body, Tube, pos_KA
 export Transform, Pose, place!, place_transforms!, reposition!,
        transform_velocities, calc_heading
 export NameRef, AbstractModel, NoModel, register_model!, model_type, model_columns,

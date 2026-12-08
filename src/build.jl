@@ -159,8 +159,8 @@ end
 function inline_material(block, field)
     name, type, description, unit = field
     (block, name) in INLINE_MATERIALS || return field
-    description = rstrip(description, ['.', ' ', '\n']) *
-                  "; or the `Material` itself, which `SystemDefinition` adds to `materials`."
+    description = rstrip(description, ['.', ' ', '\n']) * "; or the `Material` itself, " *
+                  "which `SystemDefinition` adds to `materials`."
     return (name, "Union{Nothing, NameRef, Material}", description, unit)
 end
 
@@ -299,20 +299,22 @@ function system_source(schema, blocks, definitions)
     return docstring("SystemDefinition", description, fields) *
            "struct SystemDefinition\n$body\nend\n\n" *
            "\"\"\"The row type of each list of the system a definition holds.\"\"\"\n" *
-           "const SYSTEM_BLOCKS = (materials = Material, system_tethers = SystemTether)\n\n" *
+           "const SYSTEM_BLOCKS = " *
+           "(materials = Material, system_tethers = SystemTether)\n\n" *
            "\"\"\"The component type of each table block, in schema order.\"\"\"\n" *
            "const BLOCKS = (\n$table)\n\n" *
            "\"\"\"The row type of each block of rows a definition holds.\"\"\"\n" *
            "const ALL_BLOCKS = merge(SYSTEM_BLOCKS, BLOCKS)\n\n" *
            "\"\"\"The unit of each required column of each table block, in order.\"\"\"\n" *
            "const UNITS = (\n$units)\n\n" *
-           "\"\"\"The unit of each optional column of each block of rows, by name.\"\"\"\n" *
+           "\"\"\"The unit of each optional column of each block of rows, " *
+           "by name.\"\"\"\n" *
            "const OPTIONAL_UNITS = (\n    materials = (;),\n" *
            "    system_tethers = $tether_units,\n$optional_units)\n\n" *
            "\"\"\"The default of each optional column of each block of rows that has " *
            "one, by name.\"\"\"\n" *
-           "const OPTIONAL_DEFAULTS = (\n    materials = (;),\n    system_tethers = (;),\n" *
-           "$optional_defaults)\n\n" *
+           "const OPTIONAL_DEFAULTS = (\n    materials = (;),\n" *
+           "    system_tethers = (;),\n$optional_defaults)\n\n" *
            "\"\"\"The blocks a structure document must carry.\"\"\"\n" *
            "const REQUIRED_BLOCKS = ($required)\n"
 end

@@ -536,8 +536,8 @@ function tether_entry(system, tether)
     for field in TETHER_STRUCTURE
         value = getfield(tether, field)
         isnothing(value) && continue
-        structure[String(field)] = field == :material ? String(material_name(system, value)) :
-                                   value
+        structure[String(field)] =
+            field == :material ? String(material_name(system, value)) : value
     end
     return OrderedDict{String, Any}("name" => String(tether.name), "type" => tether.type,
                                     "version" => tether.version, "joints" => tether.joints,
