@@ -22,14 +22,15 @@ using SHA: sha256
 using StaticArrays: MMatrix, MVector, SMatrix, StaticMatrix, SVector
 using YAML: YAML
 
-export SystemDefinition, Rows, Metadata, Material, Point, Segment, SpanwiseStation, Pulley,
+export SystemDefinition, Rows, Metadata, SystemMetadata, Material, SystemTether, Point, Segment, SpanwiseStation, Pulley,
        Tether, Winch, Wing, CanopyFace, Body, Tube, pos_KA
 export Transform, Pose, place!, place_transforms!, reposition!,
        transform_velocities, calc_heading
 export NameRef, AbstractModel, NoModel, register_model!, model_type, model_columns,
        model_references, WeightedRefs, WingSpec, wing_spec
 export load_structure, load_authoring, complete_wings!, wing_mass_shares,
-       structure_document, document_cell, connectivity_sha
+       structure_document, system_document, save_structures, document_cell,
+       connectivity_sha, system_sha
 export from_yaml, to_yaml, from_json, to_json
 public definition, unit_stiffness, resolve_material, expand_tether!, line_segment,
        row_index
@@ -59,6 +60,7 @@ include("rows.jl")
 include("models.jl")
 include("_structure.jl")
 include("components.jl")
+include("yaml_writer.jl")
 include("document.jl")
 include("placement.jl")
 include("transforms.jl")

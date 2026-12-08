@@ -4,7 +4,7 @@
 const IDENTITY_QUATERNION = SVector(1.0, 0.0, 0.0, 0.0)
 
 """Rows, models and metadata of one type are equal where every field is."""
-const ByValue = Union{Component, AbstractModel, Metadata}
+const ByValue = Union{Component, AbstractModel, Metadata, SystemMetadata}
 function Base.:(==)(a::T, b::T) where {T <: ByValue}
     return all(getfield(a, field) == getfield(b, field) for field in fieldnames(T))
 end
@@ -19,15 +19,15 @@ end
 """
     copy(row::Component)
     copy(model::AbstractModel)
-    copy(metadata::Metadata)
+    copy(metadata::Union{Metadata, SystemMetadata})
     copy(system::SystemDefinition)
 
 A new row, model, metadata or definition of the same values, each array, dictionary, row
 and model in it its own, built by its type's constructor taking its fields in order. A model
 whose constructor does not adds its own method.
 """
-Base.copy(value::Union{Component, AbstractModel, Metadata, SystemDefinition}) =
-    copy_fields(value)
+Base.copy(value::Union{Component, AbstractModel, Metadata, SystemMetadata,
+                       SystemDefinition}) = copy_fields(value)
 
 """`value` rebuilt from [`copy_value`](@ref) of each of its fields."""
 copy_fields(value::T) where {T} =
@@ -36,7 +36,7 @@ copy_fields(value::T) where {T} =
 """`value` with each array, dictionary, row and model in it new; any other value is
 `value` itself."""
 copy_value(value) = value
-copy_value(row::Union{Component, AbstractModel, Metadata}) = copy(row)
+copy_value(row::Union{Component, AbstractModel, Metadata, SystemMetadata}) = copy(row)
 copy_value(rows::Rows{T}) where {T} = Rows{T}(copy_value(rows.rows))
 copy_value(array::AbstractArray) = map!(copy_value, similar(array), array)
 copy_value(dict::AbstractDict) =
@@ -50,7 +50,7 @@ optional column its schema default or unset, `default_values(T)`, and the model
 [`default_row_model`](@ref) gives its block.
 """
 function defaults(T::Type{<:Component})
-    block = findfirst(==(Base.typename(T).wrapper), BLOCKS)
+    block = findfirst(==(Base.typename(T).wrapper), ALL_BLOCKS)
     optional = NamedTuple(field => optional_default(block, field)
                           for field in keys(OPTIONAL_UNITS[block]))
     return (; optional..., default_values(T)..., model=default_row_model(block))
