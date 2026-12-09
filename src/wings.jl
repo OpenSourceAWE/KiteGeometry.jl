@@ -32,13 +32,16 @@ function WingSpec(; particle=false, origin=nothing, z_ref_points=nothing,
 end
 
 """
-    wing_spec(model) -> Union{WingSpec, Nothing}
+    wing_spec(model[, set]) -> Union{WingSpec, Nothing}
 
 The [`WingSpec`](@ref) of a wing whose row carries `model`, with its reference columns as
 point indices ([`model_references`](@ref)). A tool's wing model adds a method; without
-one a wing has nothing to complete.
+one a wing has nothing to complete. A method taking the settings `set` as well gives what
+depends on them, such as the inertia of the mesh `set.model` names; by default it ignores
+`set`.
 """
 wing_spec(::AbstractModel) = nothing
+wing_spec(model::AbstractModel, set::Settings) = wing_spec(model)
 
 """The reference points `value` as point indices and weights, `nothing` for `nothing`."""
 function point_weights(value)
@@ -87,15 +90,14 @@ Put the body of each wing of `system` in its design pose from where its points s
 ([`KiteGeometry.wing_body_pose`](@ref)), weighing its points as if they carried their shares
 of the kite's mass `set.mass` ([`wing_mass_shares`](@ref)) without writing those into
 them. A wing's frame points are its stations' points and the points fixed in its body;
-what frames and weighs it is what its model gives ([`wing_spec`](@ref)), and a wing whose
-model gives nothing is left as it is. A wing with no frame points keeps its body's pose
-and gets the inertia its unit inertia gives its body's mass.
-A particle wing's body carries no mass of its own, warning where it had some. Call it
-before `place!`.
+what frames and weighs it is what its model gives with `set` ([`wing_spec`](@ref)), and a
+wing whose model gives nothing is left as it is. A wing with no frame points keeps its
+body's pose and gets the inertia its unit inertia gives its body's mass. A particle wing's
+body carries no mass of its own, warning where it had some. Call it before `place!`.
 """
 function complete_wings!(system::SystemDefinition, set::Settings)
     for (wing, row) in enumerate(system.wings)
-        spec = wing_spec(row.model)
+        spec = wing_spec(row.model, set)
         isnothing(spec) && continue
         members = frame_points(system, wing)
         shares = wing_mass_shares(system, wing, set.mass)
