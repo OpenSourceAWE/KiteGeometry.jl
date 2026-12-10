@@ -7,6 +7,17 @@ SPDX-License-Identifier: MIT
 
 <!-- A change is recorded in changelog.d/, one file per pull request; a release folds them into a dated section here. -->
 
+## KiteGeometry v0.8.1 2026-12-09
+
+### Changed
+
+- `document_cell` writes a `Tuple` as a list, as it does a vector.
+- A point riding a wing that does not exist is refused with `no bodies named <wing>` (or `no bodies at index <n>`), as any other missing body is, instead of `no wings <wing>`.
+
+### Added
+
+- `wing_spec(model, set)`: `complete_wings!` asks a wing's model for its `WingSpec` with the kite's settings, so a tool can weigh a wing from what the settings name, such as the inertia of its `.obj` mesh. By default it is `wing_spec(model)`.
+
 ## KiteGeometry v0.8.0 2026-12-07
 
 ### Changed
