@@ -285,11 +285,11 @@ end
 @testset "every authoring system writes a document the vendored schema accepts" begin
     @test length(AUTHORING_SYSTEMS) == 2
     for file in AUTHORING_SYSTEMS
-        system = load_kite(file)
+        system = saved!(load_kite(file))
         @test isnothing(validate(SCHEMA, structure_document(system)))
         @test isnothing(validate(SCHEMA, JSON.parse(to_json(system))))
         @test length(system.canopy_faces) == 2
-        @test structure_document(from_yaml(to_yaml(system))) == structure_document(system)
+        @test structure_document(yaml_round_trip(system)) == structure_document(system)
     end
 end
 
@@ -500,7 +500,7 @@ end
 
 @testset "SAM's columns read into the models it registers and are written back" begin
     authored = YAML.load_file(joinpath(KITE, "rigid_structural_geometry.yaml"))["points"]
-    system = load_edited(add_timoshenko_tube!)
+    system = saved!(load_edited(add_timoshenko_tube!))
     @test system.points[1] isa Point{SamPoint}
     @test only(system.tubes).model == Timoshenko(120.0, 80.0, 0.85)
     document = JSON.parse(to_json(system))
@@ -508,7 +508,7 @@ end
     damping = column(authored, "body_frame_damping")
     @test column(document["points"], "body_frame_damping")[eachindex(damping)] == damping
     @test isnothing(column(document["points"], "model"))
-    @test from_yaml(to_yaml(system)).points[1] isa Point{SamPoint}
+    @test yaml_round_trip(system).points[1] isa Point{SamPoint}
     tubes = document["tubes"]
     @test [column(tubes, header) for header in ("model", "EI", "GJ", "shear_coeff")] ==
           [["timoshenko"], [120.0], [80.0], [0.85]]
@@ -572,7 +572,7 @@ end
     end
     @test collect(keys(system.extras)) == ["surfaces"]
     @test system.extras["surfaces"] == surfaces
-    @test structure_document(from_yaml(to_yaml(system)))["surfaces"] == surfaces
+    @test structure_document(yaml_round_trip(system))["surfaces"] == surfaces
     @test_throws "block metadata is a block of the structure document" load_edited() do data
         data["metadata"] = Dict("author" => "x")
     end
@@ -598,14 +598,14 @@ end
     system, _ = load_authoring(joinpath(v3_psm, "struc_geometry.yaml");
                                set=kite_settings(v3_psm))
     document = structure_document(system)
-    golden = YAML.load_file(joinpath(@__DIR__, "data", "v3_psm_structure.yml"))
+    golden = YAML.load_file(joinpath(@__DIR__, "data", "structure", "v3_psm_structure.yml"))
     faces, expected = document["canopy_faces"], golden["canopy_faces"]
     @test column(faces, "name") == column(expected, "name")
     @test column(faces, "points") == column(expected, "points")
     @test unique(column(faces, "wing")) == column(document["wings"], "name")
     @test unique(column(expected, "wing")) == column(golden["wings"], "name")
     @test isnothing(only(system.wings).canopy_material)
-    @test isnothing(validate(SCHEMA, JSON.parse(to_json(system))))
+    @test isnothing(validate(SCHEMA, JSON.parse(to_json(saved!(system)))))
 end
 
 """The authoring YAML of each system SymbolicAWEModels' placed pose is recorded for."""
@@ -700,7 +700,7 @@ end
         append!(winches["headers"], ["gear_ratio", "drum_radius"])
         append!(only(winches["data"]), [2.5, 0.2])
     end
-    for winch in (only(system.winches), only(from_yaml(to_yaml(system)).winches))
+    for winch in (only(system.winches), only(yaml_round_trip(system).winches))
         @test (winch.gear_ratio, winch.drum_radius) == (2.5, 0.2)
     end
 end
@@ -760,7 +760,7 @@ model_types(system) = [typeof.(getfield.(getfield(system, block), :model))
 @testset "a row the loader adds carries its block's default model" begin
     for system in (load_kite("particle_structural_geometry.yaml"),
                    load_case("tether_wing.yaml"))
-        @test model_types(from_yaml(to_yaml(system))) == model_types(system)
+        @test model_types(yaml_round_trip(system)) == model_types(system)
         @test all(point -> point.model isa SamPoint, system.points)
         @test all(body -> body.model isa SamBody, system.bodies)
     end

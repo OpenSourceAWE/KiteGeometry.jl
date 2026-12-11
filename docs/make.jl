@@ -22,7 +22,8 @@ makedocs(;
         canonical="https://OpenSourceAWE.github.io/KiteGeometry.jl",
         assets=String[],
     ),
-    pages=["Home" => "index.md", "System definition" => "structure.md"],
+    pages=["Home" => "index.md", "System definition" => "structure.md",
+           "Internals" => "internals.md"],
 )
 
 deploydocs(;
