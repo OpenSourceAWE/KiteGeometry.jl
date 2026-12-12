@@ -98,10 +98,9 @@ body carries no mass of its own, warning where it had some. Call it before `plac
 function complete_wings!(system::SystemDefinition, set::Settings)
     for (wing, row) in enumerate(system.wings)
         spec = wing_spec(row.model, set)
-        isnothing(spec) && continue
+        (isnothing(spec) || isnothing(row.body)) && continue
         members = frame_points(system, wing)
         shares = wing_mass_shares(system, wing, set.mass)
-        isnothing(row.body) && continue
         body = system.bodies[row.body]
         if spec.particle && own_mass(body) > 0
             @warn "Particle wing $(row.name): extra_mass $(body.extra_mass) is ignored; " *
@@ -162,7 +161,8 @@ end
 
 The parts that carry the mass of particle wing `wing` of `system`: its stations' points,
 else its frame points, and the bodies of no wing that tubes connect to a body, not a wing's,
-that those points ride or its stations' models name ([`model_references`](@ref)).
+that those points ride, alone or on a tube, or its stations' models name
+([`model_references`](@ref)).
 """
 function particle_wing_parts(system, wing)
     point_idxs = Set{Int}()
@@ -177,10 +177,8 @@ function particle_wing_parts(system, wing)
         end
     end
     isempty(point_idxs) && union!(point_idxs, frame_points(system, wing))
-    for index in point_idxs
-        body = system.points[index].body
-        isnothing(body) || push!(seed_bodies, body)
-    end
+    carriers = point_carriers(system)
+    foreach(index -> union!(seed_bodies, carriers[index]), point_idxs)
     root = connected_body_groups(length(system.bodies), system.tubes)
     wing_bodies = Set(row.body for row in system.wings)
     seeds = Set(root[body] for body in setdiff(seed_bodies, wing_bodies))

@@ -140,7 +140,7 @@ function place!(system::SystemDefinition, transforms=Transform[]; ignore_l0=fals
     apply_tether_init_stretched_lens!(system, pose)
     set_tether_rest_lengths!(system, pose.pos)
     init_pulley_lengths!(system, pose.pos)
-    place_transforms!(pose, design, transforms)
+    place_transforms!(pose, copy(pose), transforms)
     carry_body_points!(pose, design, system.points)
     ignore_l0 && update_segment_lengths!(system.segments, pose.pos; only_unset=false)
     carry_wings!(system.wings, design, pose)

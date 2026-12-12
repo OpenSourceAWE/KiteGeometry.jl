@@ -251,19 +251,18 @@ end
 """
     place_transforms!(pose::Pose, design::Pose, transforms)
 
-Apply each of `transforms`, in order, to `pose`: shift its members so its base point is
-at its `base_pos`, or by how far what its base transform turns has moved from `design`;
-then [`turn!`](@ref) them about that base.
+Apply each of `transforms`, in order, to `pose`: shift its members by how far its base
+moves from where it stands in `design`, the pose before any transform, and put its base
+point, a member or not, at its `base_pos`; then [`turn!`](@ref) them about that base.
 """
 function place_transforms!(pose::Pose, design::Pose, transforms)
     for transform in transforms
-        shift = if isnothing(transform.base_transform)
-            transform.base_pos - pose.pos[transform.base_point]
-        else
-            base_position(pose, transforms, transform) -
-            base_position(design, transforms, transform)
-        end
-        shift_members!(pose, transform, shift)
+        on_point = isnothing(transform.base_transform)
+        base_pos = on_point ? transform.base_pos :
+                   base_position(pose, transforms, transform)
+        shift_members!(pose, transform,
+                       base_pos - base_position(design, transforms, transform))
+        on_point && (pose.pos[transform.base_point] = base_pos)
         turn!(pose, transforms, transform)
     end
     return pose

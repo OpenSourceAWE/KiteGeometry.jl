@@ -76,6 +76,50 @@ end
     @test norm(pose.pos[4] - kite_origin) ≈ kite_rigid
 end
 
+@testset "placing puts a base point no transform moves at its base_pos" begin
+    base_pos = [5.0, -3.0, 100.0]
+    system, transforms = load_chained() do data
+        data["transforms"]["data"][1][8] = base_pos
+    end
+    pose = Pose(system)
+    ground, kcu = pose.pos[1], pose.pos[2]
+    @test ground == base_pos
+    @test kcu - ground ≈ 42 * radial_direction(transforms[1])
+    @test poses_agree(Pose(place!(copy(system), transforms)), pose)
+end
+
+"""`data`, the chained system's YAML, with both transforms based on the ground at
+`base_pos`."""
+function share_ground!(data, base_pos)
+    for row in data["transforms"]["data"]
+        row[8:10] = [base_pos, "ground", nothing]
+    end
+    return data
+end
+
+@testset "transforms sharing a base point each turn their members about it" begin
+    system, transforms = load_chained(data -> share_ground!(data, [5.0, -3.0, 100.0]))
+    ground, kcu, kite_origin = (system.points[index].pos_ENU for index in (1, 2, 7))
+    @test kcu - ground ≈ 42 * radial_direction(transforms[1])
+    @test kite_origin - ground ≈ norm([0.3, 0.0, 44.0]) * radial_direction(transforms[2])
+end
+
+"""`data`, the chained system's YAML, its 40 m tether authored at its stretched 42 m."""
+function author_stretched!(data)
+    for row in data["points"]["data"]
+        row[1] == "ground" || (row[2] += [0.0, 0.0, 2.0])
+    end
+    only(data["bodies"]["data"])[2] += [0.0, 0.0, 2.0]
+    return data
+end
+
+@testset "a chained kite lands alike, its tether stretched or authored stretched" begin
+    system, _ = load_chained()
+    @test poses_agree(Pose(system), Pose(first(load_chained(author_stretched!))))
+    @test norm(system.points[:kite_origin].pos_ENU - system.points[:kcu].pos_ENU) ≈
+          norm([0.3, 0.0, 2.0])
+end
+
 """`data`, the chained system's YAML, with its first transform at `azimuth` [deg]."""
 function set_main_azimuth!(data, azimuth)
     data["transforms"]["data"][1][3] = azimuth
