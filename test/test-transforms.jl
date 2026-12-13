@@ -97,6 +97,44 @@ function share_ground!(data, base_pos)
     return data
 end
 
+"""`data`, the chained system's YAML, its kite turned first, about the control unit at
+`base_pos`, which the second transform moves."""
+function turn_kite_first!(data, base_pos)
+    rows = data["transforms"]["data"]
+    rows[2][8:10] = [base_pos, "kcu", nothing]
+    reverse!(rows)
+    return data
+end
+
+@testset "a transform places its members alike after one based on a point it moves" begin
+    base_pos = [5.0, -3.0, 100.0]
+    system, transforms = load_chained(data -> turn_kite_first!(data, base_pos))
+    reference, (main_tf, _) = load_chained()
+    @test Pose(system).pos[main_tf.points] ≈ Pose(reference).pos[main_tf.points]
+    @test system.points[:kite_origin].pos_ENU - base_pos ≈
+          norm([0.3, 0.0, 2.0]) * radial_direction(transforms[1])
+end
+
+"""`data`, the chained system's YAML, its ground at `base_pos` and fixed in a pad no
+transform moves, its tether left at its 40 m."""
+function ground_on_pad!(data, base_pos)
+    data["points"]["data"][1][3:4] = ["BODY_STATIC", "pad"]
+    data["tethers"]["data"][1][7] = nothing
+    push!(data["bodies"]["data"], ["pad", [0.0, 1.0, -0.5], 5.0, [1.0, 1.0, 1.0], nothing])
+    data["transforms"]["data"][1][8] = base_pos
+    return data
+end
+
+@testset "placing carries a body no transform moves with the base point fixed in it" begin
+    base_pos = [5.0, -3.0, 100.0]
+    system, transforms = load_chained(data -> ground_on_pad!(data, base_pos))
+    pose = Pose(system)
+    @test pose.pos[1] ≈ base_pos
+    @test pose.body_pos[2] ≈ base_pos + [0.0, 1.0, -0.5]
+    @test pose.pos[2] - pose.pos[1] ≈ 40 * radial_direction(transforms[1])
+    @test poses_agree(Pose(place!(copy(system), transforms)), pose)
+end
+
 @testset "transforms sharing a base point each turn their members about it" begin
     system, transforms = load_chained(data -> share_ground!(data, [5.0, -3.0, 100.0]))
     ground, kcu, kite_origin = (system.points[index].pos_ENU for index in (1, 2, 7))

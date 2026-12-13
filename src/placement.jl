@@ -129,9 +129,9 @@ end
 
 Place `system` from where it stands, in place: each unset rest length to the length it has
 there, each tether to the length and rest length its `init_*` columns give, pulley rest
-lengths shared out, `transforms` applied ([`place_transforms!`](@ref)), each body's points
-carried with it, and each wing's KA frame with its body. `ignore_l0` makes every rest length
-the placed length.
+lengths shared out, `transforms` applied ([`place_transforms!`](@ref)), a body none of
+them moves carried with a base point fixed in it, each body's points carried with it, and
+each wing's KA frame with its body. `ignore_l0` makes every rest length the placed length.
 """
 function place!(system::SystemDefinition, transforms=Transform[]; ignore_l0=false)
     pose = Pose(system)
@@ -140,7 +140,9 @@ function place!(system::SystemDefinition, transforms=Transform[]; ignore_l0=fals
     apply_tether_init_stretched_lens!(system, pose)
     set_tether_rest_lengths!(system, pose.pos)
     init_pulley_lengths!(system, pose.pos)
-    place_transforms!(pose, copy(pose), transforms)
+    stretched = copy(pose)
+    place_transforms!(pose, stretched, transforms)
+    carry_base_bodies!(pose, stretched, transforms, system.points)
     carry_body_points!(pose, design, system.points)
     ignore_l0 && update_segment_lengths!(system.segments, pose.pos; only_unset=false)
     carry_wings!(system.wings, design, pose)
@@ -179,6 +181,18 @@ function init_pulley_lengths!(system, pos)
     return nothing
 end
 
+"""Shift each body that none of `transforms` moves, but that a base point of theirs is fixed
+in, from where it stands in `before` as far as that point moves to its `base_pos`."""
+function carry_base_bodies!(pose, before, transforms, points)
+    for (; base_point, base_pos) in transforms
+        isnothing(base_pos) && continue
+        (; body) = points[base_point]
+        (isnothing(body) || any(mover -> body in mover.bodies, transforms)) && continue
+        pose.body_pos[body] = before.body_pos[body] + base_pos - before.pos[base_point]
+    end
+    return nothing
+end
+
 """Put every point of `points` fixed in a body where it stood on that body in `design`,
 where the body is in `pose`."""
 function carry_body_points!(pose, design, points)
@@ -207,9 +221,9 @@ function tether_anchor_free(tether, boundary)
     return nothing, nothing
 end
 
-"""Body indices carrying each point of `system` when a tether moves it: the body it is fixed
-in, both bodies of the tube it rides, or the body of the wing whose station holds it; none
-for a point that stands free."""
+"""Body indices carrying each point of `system`: the body it is fixed in, both bodies of the
+tube it rides, or the body of the wing whose station holds it; none for a point that stands
+free."""
 function point_carriers(system)
     carriers = map(system.points) do point
         isnothing(point.body) || return [Int(point.body)]

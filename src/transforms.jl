@@ -197,10 +197,12 @@ function base_position(pose, transforms, transform)
     return turned_position(pose, transforms[transform.base_transform])
 end
 
-"""Move the members of `transform` in `pose` by `shift` [m]."""
-function shift_members!(pose, transform, shift)
-    foreach(index -> pose.pos[index] += shift, transform.points)
-    foreach(index -> pose.body_pos[index] += shift, transform.bodies)
+"""Put the members of `transform` in `pose` at `shift` [m] from where they stand in
+`before`."""
+function shift_members!(pose, before, transform, shift)
+    foreach(index -> pose.pos[index] = before.pos[index] + shift, transform.points)
+    foreach(index -> pose.body_pos[index] = before.body_pos[index] + shift,
+            transform.bodies)
     return nothing
 end
 
@@ -249,20 +251,20 @@ function turn!(pose, transforms, transform)
 end
 
 """
-    place_transforms!(pose::Pose, design::Pose, transforms)
+    place_transforms!(pose::Pose, before::Pose, transforms)
 
-Apply each of `transforms`, in order, to `pose`: shift its members by how far its base
-moves from where it stands in `design`, the pose before any transform, and put its base
-point, a member or not, at its `base_pos`; then [`turn!`](@ref) them about that base.
+Apply each of `transforms`, in order, to `pose`, which stands as `before`, a copy of it
+with its tethers already at their stretched lengths: put its base point, a member or not,
+at its `base_pos`, shift its members from `before` as far as its base has moved, and
+[`turn!`](@ref) them about that base.
 """
-function place_transforms!(pose::Pose, design::Pose, transforms)
+function place_transforms!(pose::Pose, before::Pose, transforms)
     for transform in transforms
-        on_point = isnothing(transform.base_transform)
-        base_pos = on_point ? transform.base_pos :
-                   base_position(pose, transforms, transform)
-        shift_members!(pose, transform,
-                       base_pos - base_position(design, transforms, transform))
-        on_point && (pose.pos[transform.base_point] = base_pos)
+        isnothing(transform.base_transform) &&
+            (pose.pos[transform.base_point] = transform.base_pos)
+        shift_members!(pose, before, transform,
+                       base_position(pose, transforms, transform) -
+                       base_position(before, transforms, transform))
         turn!(pose, transforms, transform)
     end
     return pose

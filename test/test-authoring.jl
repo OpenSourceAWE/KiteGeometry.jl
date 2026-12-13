@@ -622,7 +622,7 @@ function load_sam_placed(name)
     return without_sam_models(load, :points, :bodies)
 end
 
-@testset "authoring YAMLs with transforms load to the pose SymbolicAWEModels places" begin
+@testset "authoring YAMLs with transforms load to their reference pose" begin
     reference = YAML.load_file(joinpath(@__DIR__, "data", "sam_placed.yml"))
     @test sort(collect(keys(reference))) == sort(collect(keys(SAM_PLACED_SYSTEMS)))
     for (name, placed) in reference
@@ -949,9 +949,9 @@ struct FlapStation <: AbstractModel
 end
 KiteGeometry.model_references(::Type{FlapStation}) = (flap_body=:bodies,)
 
-"""A particle wing of one station of `station_model`, its two points riding `tube`, beside a
-0.5 kg servo on an arm, the tube that joins it to the flap."""
-function flapped_wing(; tube=nothing, station_model=NoModel())
+"""A particle wing on `body` of one station of `station_model`, its two points riding
+`tube`, beside a 0.5 kg servo on an arm, the tube that joins it to the flap."""
+function flapped_wing(; tube=nothing, station_model=NoModel(), body=:wing)
     model = SamWing(nothing, nothing, nothing, nothing, nothing, "PARTICLE_DYNAMICS", "le",
                     nothing, nothing, nothing, nothing, nothing)
     points = [Point(; name=:le, pos_ENU=[0.0, 0.0, 5.0], tube),
@@ -961,7 +961,7 @@ function flapped_wing(; tube=nothing, station_model=NoModel())
         metadata=Metadata(; name="flapped", n_points=3), points,
         spanwise_stations=[SpanwiseStation(; name=:mid, wing=:wing, points=[:le, :te],
                                            model=station_model)],
-        wings=[Wing(; name=:wing, pos_ENU=zeros(3), body=:wing, model)],
+        wings=[Wing(; name=:wing, pos_ENU=zeros(3), body, model)],
         bodies=[Body(; name, pos_ENU=zeros(3), extra_mass)
                 for (name, extra_mass) in ((:wing, 0.0), (:flap, 0.0), (:servo, 0.5))],
         tubes=[Tube(; name=:arm, bodies=(:flap, :servo))])
@@ -972,6 +972,12 @@ end
     system = flapped_wing(; tube=:arm)
     @test KiteGeometry.particle_wing_parts(system, 1) == (Set([1, 2]), [2, 3])
     @test isempty(wing_mass_shares(system, 1, 1.0))
+end
+
+@testset "completing a particle wing with no body warns of no missing mass" begin
+    set = kite_settings()
+    set.mass = 0.0
+    @test_logs complete_wings!(flapped_wing(; body=nothing), set)
 end
 
 @testset "a particle wing weighs the bodies tubes join to a body its stations name" begin
