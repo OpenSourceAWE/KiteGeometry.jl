@@ -158,6 +158,18 @@ end
           norm([0.3, 0.0, 2.0])
 end
 
+"""`data`, the chained system's YAML, its kite's points fixed in the kite body and named
+by no transform."""
+function kite_points_in_no_transform!(data)
+    foreach(row -> row[5] = nothing, data["points"]["data"][4:7])
+    return data
+end
+
+@testset "a transform turns points fixed in a body it moves, members or not" begin
+    system, _ = load_chained(kite_points_in_no_transform!)
+    @test poses_agree(Pose(system), Pose(first(load_chained())))
+end
+
 """`data`, the chained system's YAML, with its first transform at `azimuth` [deg]."""
 function set_main_azimuth!(data, azimuth)
     data["transforms"]["data"][1][3] = azimuth
