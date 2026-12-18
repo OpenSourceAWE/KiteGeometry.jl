@@ -514,6 +514,16 @@ end
           [["timoshenko"], [120.0], [80.0], [0.85]]
 end
 
+"""`data` with the `column` of `block` set to `value` in every row."""
+function with_column!(data, block, column, value)
+    table = data[block]
+    for row in table["data"]
+        row isa AbstractDict ? (row[column] = value) : push!(row, value)
+    end
+    haskey(table, "headers") && push!(table["headers"], column)
+    return data
+end
+
 @testset "a column neither the loader nor a registered model reads is refused" begin
     @test_throws "points columns body_frame_damping, world_frame_damping, area, " *
                  "drag_coeff are read by neither the loader nor a registered " *
@@ -523,10 +533,15 @@ end
     @test_throws "tubes columns model, EI, GJ, shear_coeff" without_sam_models(:tubes) do
         load_edited(add_timoshenko_tube!)
     end
-    @test_throws "points columns colour" load_edited() do data
-        push!(data["points"]["headers"], "colour")
-        foreach(row -> push!(row, "red"), data["points"]["data"])
+    for (block, column) in (("points", "colour"), ("segments", "type"), ("wings", "mass"),
+                            ("bodies", "mass"), ("tethers", "init_unstretched_length"))
+        @test_throws "$block columns $column are read by neither the loader nor a " *
+                     "registered model" load_edited() do data
+            with_column!(add_timoshenko_tube!(data), block, column, 1.0)
+        end
     end
+    @test_throws ErrorException("no dynamics type WING") KiteGeometry.parse_dynamics_type(
+        "wing")
 end
 
 @testset "a point names the tube it rides, not a body as well" begin
