@@ -131,7 +131,7 @@ end
     line = tether_line()
     stiffness = line.youngs_modulus * π * (line.diameter / 2)^2
     @test sum(system.segments[segment].rest_length for segment in tether.segments) ≈
-          init_stretched_length * (1 - init_tether_force / stiffness) atol=1e-9
+          init_stretched_length / (1 + init_tether_force / stiffness) atol=1e-9
 end
 
 @testset "placing again keeps the pose and rest lengths of a placed definition" begin
