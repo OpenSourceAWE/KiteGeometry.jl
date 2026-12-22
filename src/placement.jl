@@ -450,7 +450,7 @@ end
 
 Rest length [m] of `tether` of `system` at the positions `pos`: its placed length times its
 `init_stretch_frac`, or the length its `init_tether_force` [N] stretches to that length at
-its segments' common unit stiffness, or that length where it gives only an
+its segments' common unit stiffness by Hooke's law on the rest length, or that length where it gives only an
 `init_stretched_length`; its segments' summed rest length where it gives none.
 """
 function tether_rest_length(tether, system, pos)
@@ -471,10 +471,7 @@ function tether_rest_length(tether, system, pos)
     force >= 0 || error("tether $(tether.name): init_tether_force $force N is negative")
     force == 0 && return stretched
     stiffness = tether_unit_stiffness(tether, system.segments, system.materials)
-    force < stiffness || error(
-        "tether $(tether.name): init_tether_force $force N is not below its " *
-        "unit_stiffness $stiffness N")
-    return stretched * (1 - force / stiffness)
+    return stretched / (1 + force / stiffness)
 end
 
 """The axial stiffness times rest length [N] all segments of `tether` share, from their
