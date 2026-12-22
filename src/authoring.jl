@@ -276,15 +276,10 @@ const DYNAMICS_TYPES = ("DYNAMIC", "STATIC", "BODY_STATIC", "KINEMATIC")
 """
     parse_dynamics_type(text)
 
-The dynamics type of SymbolicAWEModels that `text` names, upper case, refusing the removed
-`WING`.
+The dynamics type of SymbolicAWEModels that `text` names, upper case.
 """
 function parse_dynamics_type(text)
     name = uppercase(String(text))
-    name == "WING" && error(
-        "DynamicsType `WING` was removed: use `BODY_STATIC` (rigid wing, with " *
-        "`body_idx` = the wing) or `DYNAMIC` (particle wing), and make the point " *
-        "a member of one of the wing's stations.")
     name in DYNAMICS_TYPES || error("no dynamics type $name")
     return name
 end
@@ -512,10 +507,8 @@ end
 
 """The segments of the `segments` block, their materials resolved against `set`."""
 function read_segments(data, set)
-    columns = (:name, :type, :point_i, :point_j, :l0, MATERIAL_COLUMNS...)
+    columns = (:name, :point_i, :point_j, :l0, MATERIAL_COLUMNS...)
     return map(enumerate(read_rows(data, :segments, columns))) do (i, (row, model))
-        isnothing(yaml_field(row, :type)) || error(
-            "the segment `type` column was removed; delete it")
         line_segment(yaml_row_name(row, i),
                      (yaml_to_ref(row.point_i), yaml_to_ref(row.point_j)), set;
                      rest_length=something(yaml_float(row, :l0), 0.0), model,
@@ -542,11 +535,9 @@ its model's ([`wing_spec`](@ref)).
 function read_wings(data)
     wings, bodies = Wing[], Body[]
     authored = @NamedTuple{stations::Vector{NameRef}, transform::Union{Nothing, NameRef}}[]
-    columns = (:name, :mass, :stations, :transform_idx, :pos_cad, :extra_mass)
+    columns = (:name, :stations, :transform_idx, :pos_cad, :extra_mass)
     for (i, (row, model)) in enumerate(read_rows(data, :wings, columns))
         name = yaml_row_name(row, i)
-        isnothing(yaml_field(row, :mass)) || error(
-            "wing $name: the `mass` column was renamed to `extra_mass`")
         push!(wings, Wing(; name, pos_ENU=zero(Vec3), body=name, model))
         push!(bodies, Body(; name, pos_ENU=something(yaml_vec3(row, :pos_cad), zero(Vec3)),
                            extra_mass=something(yaml_float(row, :extra_mass), 0.0),
@@ -585,16 +576,6 @@ function read_canopy_faces(data)
                       for (i, (row, model)) in enumerate(rows)]
 end
 
-"""The `init_*` columns of a tether row, refusing the removed `init_unstretched_length`."""
-function read_tether_init(row, name)
-    isnothing(yaml_field(row, :init_unstretched_length)) || error(
-        "tether $name: init_unstretched_length was removed; the rest length is derived " *
-        "from init_stretched_length with init_tether_force or init_stretch_frac")
-    return (; init_stretched_length=yaml_float(row, :init_stretched_length),
-            init_tether_force=yaml_float(row, :init_tether_force),
-            init_stretch_frac=yaml_float(row, :init_stretch_frac))
-end
-
 """
     read_tethers!(points, segments, point_transforms, data, set)
 
@@ -607,12 +588,14 @@ carrying the segments' default model read from the row's columns.
 function read_tethers!(points, segments, point_transforms, data, set)
     tethers = Tether[]
     columns = (:name, :segment_idxs, :start_point, :end_point, :n_segments,
-               :init_unstretched_length, :init_stretched_length, :init_tether_force,
-               :init_stretch_frac, MATERIAL_COLUMNS...,
+               :init_stretched_length, :init_tether_force, :init_stretch_frac,
+               MATERIAL_COLUMNS...,
                model_columns(model_type(:segments, default_model(:segments)))...)
     for (i, (row, model)) in enumerate(read_rows(data, :tethers, columns))
         name = yaml_row_name(row, i)
-        init = read_tether_init(row, name)
+        init = (; init_stretched_length=yaml_float(row, :init_stretched_length),
+                init_tether_force=yaml_float(row, :init_tether_force),
+                init_stretch_frac=yaml_float(row, :init_stretch_frac))
         segment_refs = yaml_field(row, :segment_idxs)
         if !isnothing(segment_refs)
             push!(tethers, Tether(; name, start_point=yaml_ref(row, :start_point),
@@ -716,12 +699,10 @@ transform each names."""
 function read_bodies(data)
     bodies = Body[]
     transforms = Union{Nothing, NameRef}[]
-    columns = (:name, :mass, :extra_mass, :pos, :inertia, :inertia_principal, :type,
+    columns = (:name, :extra_mass, :pos, :inertia, :inertia_principal, :type,
                :Q_b_to_w, :transform_idx, :com_offset_b)
     for (i, (row, model)) in enumerate(read_rows(data, :bodies, columns))
         name = yaml_row_name(row, i)
-        isnothing(yaml_field(row, :mass)) || error(
-            "body $name: the `mass` column was renamed to `extra_mass`")
         extra_mass = yaml_float(row, :extra_mass)
         pos = yaml_vec3(row, :pos)
         (isnothing(extra_mass) || isnothing(pos)) && error(
