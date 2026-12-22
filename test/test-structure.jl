@@ -8,7 +8,10 @@ using StaticArrays: MVector, SVector
 using YAML
 
 include("helpers.jl")
-register_model!(:pulleys, "sam_pulley", SamPulley, ("-", "-"); default=true)
+"""The blocks whose V3 stand-ins stay registered through this file: all but tubes, whose
+models its tests register themselves."""
+const STAND_IN_BLOCKS = filter(!=(:tubes), keys(SAM_MODELS))
+register_v3_models!(STAND_IN_BLOCKS)
 
 struct TestBeam <: AbstractModel
     EA::Float64
@@ -56,10 +59,15 @@ end
 LinkedBeam(EA, EI) = LinkedBeam(EA, EI, Float64[])
 KiteGeometry.model_columns(::Type{LinkedBeam}) = (:EA, :EI)
 
-const FIXTURE = joinpath(@__DIR__, "data", "v3_beam_structure.yml")
-const FIXTURES = (FIXTURE, joinpath(@__DIR__, "data", "v3_psm_structure.yml"))
-
-fixture_document() = YAML.load_file(FIXTURE; dicttype=OrderedDict{String, Any})
+"""The V3 beam document, its tubes carrying only the schema's columns."""
+function fixture_document()
+    document = YAML.load_file(FIXTURE; dicttype=OrderedDict{String, Any})
+    tubes = document["tubes"]
+    schema = findall(header -> Symbol(header) in fieldnames(Tube), tubes["headers"])
+    tubes["headers"], tubes["units"] = tubes["headers"][schema], tubes["units"][schema]
+    tubes["data"] = [row[schema] for row in tubes["data"]]
+    return document
+end
 
 """`f()` with `TestBeam` registered as the tube model `test_beam`."""
 function with_test_beam(f)
@@ -98,7 +106,7 @@ end
 
 @testset "every component builds from the vendored example" begin
     document = fixture_document()
-    system = load_structure(FIXTURE)
+    system = with_v3_models(() -> load_structure(FIXTURE), (:tubes,))
     for block in keys(BLOCKS)
         @test length(getfield(system, block)) == length(document[String(block)]["data"])
     end
@@ -109,7 +117,7 @@ end
     @test system.materials[system.segments[1].material].law == "linear"
     @test system.materials[system.tubes[1].material].parameters["C19"] == 0.0918
     @test point.pos_ENU isa MVector{3, Float64}
-    @test all(tube -> tube isa Tube{NoModel}, system.tubes)
+    @test !any(tube -> tube isa Tube{NoModel}, system.tubes)
     face = system.canopy_faces[1]
     @test system.wings[face.wing].name == Symbol(document["canopy_faces"]["data"][1][2])
     @test system.spanwise_stations[1].wing == face.wing
@@ -118,23 +126,26 @@ end
 end
 
 @testset "both awesIO V3 documents write back equal, through YAML and JSON as well" begin
-    for path in FIXTURES
-        document = YAML.load_file(path; dicttype=OrderedDict{String, Any})
-        system = load_structure(path)
-        @test structure_document(system) == document
-        @test structure_document(from_yaml(to_yaml(system))) == document
-        @test structure_document(from_json(to_json(system))) == document
-        @test structure_document(KiteGeometry.definition(to_json(system))) == document
+    with_v3_models((:tubes,)) do
+        for path in FIXTURES
+            document = YAML.load_file(path; dicttype=OrderedDict{String, Any})
+            system = load_structure(path)
+            @test structure_document(system) == document
+            @test structure_document(yaml_round_trip(system)) == document
+            @test structure_document(json_round_trip(system)) == document
+            written = KiteGeometry.definition(to_json(system), to_json(system_document(system)))
+            @test structure_document(written) == document
+        end
     end
 end
 
 @testset "an optional column a document leaves out is written back left out" begin
     document = fixture_document()
     points = document["points"]
-    pop!(points["headers"])
-    pop!(points["units"])
-    foreach(pop!, points["data"])
-    system = SystemDefinition(document)
+    column = findfirst(==("extra_mass"), points["headers"])
+    foreach(cells -> deleteat!(cells, column), (points["headers"], points["units"]))
+    foreach(row -> deleteat!(row, column), points["data"])
+    system = read_document(document)
     @test all(point -> isnothing(point.extra_mass), system.points)
     @test structure_document(system) == document
 end
@@ -157,16 +168,17 @@ end
     document = structure_document(small_system())
     @test document["metadata"]["connectivity_sha"] ==
           "d515a8af37debb0d04e7718442eac3160b21b2aac4546bba68e5aefcab5c68da"
-    @test structure_document(SystemDefinition(document)) == document
+    @test structure_document(SystemDefinition(document, system_document(small_system()))) ==
+          document
 end
 
 @testset "a connectivity_sha that does not describe the document is refused" begin
     document = fixture_document()
     document["metadata"]["connectivity_sha"] = "0"^64
-    @test_throws "connectivity_sha" SystemDefinition(document)
+    @test_throws "connectivity_sha" read_document(document)
     document = fixture_document()
     reverse!(document["points"]["data"])
-    @test_throws "connectivity_sha" SystemDefinition(document)
+    @test_throws "connectivity_sha" read_document(document)
 end
 
 """The fixture as written against awesIO `version`."""
@@ -177,15 +189,16 @@ function versioned_document(version)
 end
 
 @testset "another major awesIO version is refused, another minor warns" begin
-    @test_throws "1.0.0" SystemDefinition(versioned_document("1.0.0"))
-    @test_throws "2.0.0" KiteGeometry.definition(JSON.json(versioned_document("2.0.0")))
-    system = @test_logs (:warn, r"0.2.0") SystemDefinition(versioned_document("0.2.0"))
+    @test_throws "1.0.0" read_document(versioned_document("1.0.0"))
+    @test_throws "2.0.0" KiteGeometry.definition(JSON.json(versioned_document("2.0.0")),
+                                                        JSON.json(v3_system_document()))
+    system = @test_logs (:warn, r"0.2.0") read_document(versioned_document("0.2.0"))
     @test system.metadata.awesIO_version == "0.2.0"
-    @test_logs SystemDefinition(versioned_document("0.1.3"))
-    @test_throws ArgumentError SystemDefinition(versioned_document(1.0))
+    @test_logs read_document(versioned_document("0.1.3"))
+    @test_throws ArgumentError read_document(versioned_document(1.0))
     document = fixture_document()
     delete!(document["metadata"], "awesIO_version")
-    @test_throws ArgumentError SystemDefinition(document)
+    @test_throws ArgumentError read_document(document)
 end
 
 @testset "every reference column names the block it refers into" begin
@@ -200,7 +213,7 @@ end
 @testset "model columns and extra blocks come back as they were written" begin
     document = modelled_document()
     document["aero_mesh"] = OrderedDict{String, Any}("panels" => 40)
-    system = with_test_beam(() -> SystemDefinition(document))
+    system = with_test_beam(() -> read_document(document))
     @test system.tubes[1] isa Tube{TestBeam}
     @test system.tubes[2] isa Tube{NoModel}
     @test collect(keys(system.extras)) == ["aero_mesh"]
@@ -227,7 +240,7 @@ end
     foreach(row -> push!(row, "named_beam", ["le", "te"]), tubes["data"])
     register_model!(:tubes, "named_beam", NamedBeam, ("-",))
     try
-        system = SystemDefinition(document)
+        system = read_document(document)
         @test system.tubes[1].neighbours == [:le, :te]
         @test structure_document(system) == document
     finally
@@ -243,7 +256,7 @@ end
     foreach(row -> push!(row, "tagged_beam", 1.0e5), tubes["data"])
     register_model!(:tubes, "tagged_beam", TaggedBeam, ("N",))
     try
-        system = SystemDefinition(document)
+        system = read_document(document)
         @test system.tubes[1].model isa TaggedBeam{:stiff}
         @test structure_document(system) == document
     finally
@@ -260,11 +273,11 @@ end
     foreach(row -> push!(row, "damped_beam", damping), tubes["data"])
     register_model!(:tubes, "damped_beam", DampedBeam, ("-",))
     try
-        system = SystemDefinition(document)
+        system = read_document(document)
         @test system.tubes[1].damping == LinearDamping(0.1)
         @test structure_document(system) == document
-        @test from_yaml(to_yaml(system)).tubes[1].damping == LinearDamping(0.1)
-        @test from_json(to_json(system)).tubes[1].damping == LinearDamping(0.1)
+        @test yaml_round_trip(system).tubes[1].damping == LinearDamping(0.1)
+        @test json_round_trip(system).tubes[1].damping == LinearDamping(0.1)
     finally
         unregister_model!(:tubes, "damped_beam")
     end
@@ -283,15 +296,15 @@ function unread_document()
 end
 
 @testset "a filled column no schema field or registered model names is refused" begin
-    @test_throws "colour, model" with_test_beam(() -> SystemDefinition(unread_document()))
+    @test_throws "colour, model" with_test_beam(() -> read_document(unread_document()))
     document = unread_document()
     foreach(row -> row[end] = nothing, document["tubes"]["data"])
-    @test_throws "tubes columns model" with_test_beam(() -> SystemDefinition(document))
+    @test_throws "tubes columns model" with_test_beam(() -> read_document(document))
 end
 
 @testset "strict=false drops those columns with a warning, and the model is no model" begin
     system = @test_logs (:warn, r"colour, model") with_test_beam(
-        () -> SystemDefinition(unread_document(); strict=false))
+        () -> read_document(unread_document(); strict=false))
     @test system.tubes[1] isa Tube{TestBeam}
     @test system.tubes[2] isa Tube{NoModel}
     @test with_test_beam(() -> structure_document(system)) == modelled_document()
@@ -300,16 +313,16 @@ end
 @testset "a model column absent or in another unit is refused" begin
     document = modelled_document()
     document["tubes"]["units"][end - 1] = "kN"
-    @test_throws ArgumentError with_test_beam(() -> SystemDefinition(document))
+    @test_throws ArgumentError with_test_beam(() -> read_document(document))
     document = modelled_document()
     pop!(document["tubes"]["headers"])
     pop!(document["tubes"]["units"])
     foreach(pop!, document["tubes"]["data"])
-    @test_throws ArgumentError with_test_beam(() -> SystemDefinition(document))
+    @test_throws ArgumentError with_test_beam(() -> read_document(document))
 end
 
 @testset "a model's columns are its fields, reached through the component" begin
-    system = with_test_beam(() -> SystemDefinition(modelled_document()))
+    system = with_test_beam(() -> read_document(modelled_document()))
     tube = system.tubes[1]
     @test tube.model == TestBeam(2e5, 40.0)
     @test tube.EA == 2e5
@@ -332,7 +345,7 @@ end
 
 @testset "a model's fields beyond its columns are neither read nor written" begin
     document = modelled_document()
-    system = with_linked_beam(() -> SystemDefinition(document))
+    system = with_linked_beam(() -> read_document(document))
     tube = system.tubes[1]
     @test tube.model isa LinkedBeam
     @test isempty(tube.scratch)
@@ -341,7 +354,7 @@ end
 end
 
 @testset "a row's fields and its model's are set in place" begin
-    system = with_linked_beam(() -> SystemDefinition(modelled_document()))
+    system = with_linked_beam(() -> read_document(modelled_document()))
     point = system.points[1]
     point.extra_mass = 2.5
     point.pos_ENU .= [1, 2, 3]
@@ -356,7 +369,7 @@ end
 end
 
 @testset "writing a copy's model, of a definition or a row, leaves the original's alone" begin
-    system = with_linked_beam(() -> SystemDefinition(modelled_document()))
+    system = with_linked_beam(() -> read_document(modelled_document()))
     document = with_linked_beam(() -> structure_document(system))
     original = system.tubes[1]
     for tube in (copy(system).tubes[1], copy(original))
@@ -388,7 +401,9 @@ allocated_stiffness_write(tube, stiffness) = @allocated tube.EA = stiffness
 end
 
 @testset "rows and models are equal, and hash alike, where every field is" begin
-    one, other = load_structure(FIXTURE), load_structure(FIXTURE)
+    one, other = with_v3_models((:tubes,)) do
+        return load_structure(FIXTURE), load_structure(FIXTURE)
+    end
     @test one.points == other.points
     @test hash(one.points[1]) == hash(other.points[1])
     other.points[1].extra_mass = something(one.points[1].extra_mass, 0.0) + 1
@@ -404,7 +419,7 @@ end
     foreach(row -> push!(row, 2e5, 40.0), tubes["data"])
     register_model!(:tubes, "test_beam", TestBeam, ("N", "N*m^2"); default=true)
     try
-        system = SystemDefinition(document)
+        system = read_document(document)
         @test all(tube -> tube.model == TestBeam(2e5, 40.0), system.tubes)
         @test structure_document(system) == document
     finally
@@ -555,9 +570,9 @@ end
     @test allocated_lookup(records, :back) == 0
 end
 
-@testset "metadata by keyword defaults to this awesIO version and an empty checksum" begin
+@testset "metadata by keyword defaults to this awesIO version and an empty checksums" begin
     @test Metadata(; name="small", n_points=2) ==
-          Metadata("small", "", "", AWESIO_VERSION, "structure_schema.yml", 2, "")
+          Metadata("small", "", "", AWESIO_VERSION, "structure_schema.yml", 2, "", "", "")
 end
 
 @testset "a point count the points disagree with is refused" begin
@@ -568,23 +583,23 @@ end
 
 @testset "a system holding names still writes them" begin
     system = small_system()
-    held_names = SystemDefinition(system.metadata, system.materials, system.points,
-                                  [line_segment()], system.spanwise_stations,
-                                  system.pulleys, system.tethers, system.winches,
-                                  system.wings, system.canopy_faces, system.bodies,
-                                  system.tubes, system.extras)
+    held_names = SystemDefinition(system.metadata, system.system_metadata, system.materials,
+                                  system.system_tethers, system.points, [line_segment()],
+                                  system.spanwise_stations, system.pulleys, system.tethers,
+                                  system.winches, system.wings, system.canopy_faces,
+                                  system.bodies, system.tubes, system.extras,
+                                  system.system_extras)
     @test structure_document(held_names) == structure_document(system)
     held_names.segments[1] = line_segment("nowhere")
     @test_throws "no points named nowhere" structure_document(held_names)
 end
 
-@testset "a material whose parameter is a callable is refused by both writers" begin
+@testset "a material whose parameter is a callable is refused by the system writer" begin
     law = OrderedDict{String, Any}("unit_stiffness" => x -> x)
     system = small_system(; materials=[Material(; name=:line, law="unit_stiffness",
                                                 parameters=law)])
     message = "materials row line, column parameters"
-    @test_throws message to_yaml(system)
-    @test_throws message to_json(system)
+    @test_throws message system_document(system)
 end
 
 @testset "models giving one column two units are refused on writing" begin
@@ -617,15 +632,15 @@ end
     document = fixture_document()
     headers = document["points"]["headers"]
     headers[2], headers[3] = headers[3], headers[2]
-    @test_throws ArgumentError SystemDefinition(document)
+    @test_throws ArgumentError read_document(document)
 end
 
 @testset "a table whose units are not the schema's is refused" begin
     document = fixture_document()
     document["segments"]["units"][3] = "mm"
-    @test_throws ArgumentError SystemDefinition(document)
+    @test_throws ArgumentError read_document(document)
     delete!(document["segments"], "units")
-    @test_throws ArgumentError SystemDefinition(document)
+    @test_throws ArgumentError read_document(document)
 end
 
 """A point model naming a point, and two groups of weighted points."""
@@ -636,7 +651,63 @@ end
 KiteGeometry.model_references(::Type{Anchored}) =
     (anchor=:points, ref_points=(WeightedRefs(:points), WeightedRefs(:points)))
 
+"""The V3 system document with `change!` applied to its tether named `tether`."""
+function changed_system(change!, tether="tether")
+    system = v3_system_document()
+    change!(only(filter(row -> row["name"] == tether, system["components"]["tethers"])))
+    return system
+end
+
+@testset "a tether that disagrees with the system's is refused" begin
+    document = fixture_document()
+    @test_throws "tether tether is not in the system" SystemDefinition(
+        document, changed_system(row -> row["name"] = "main"))
+    @test_throws "names material bridle_line, the system says te_1" SystemDefinition(
+        document, changed_system(row -> row["structure"]["material"] = "te_1"))
+    @test_throws "the system says 0.005 m" SystemDefinition(
+        document, changed_system(row -> row["structure"]["diameter"] = 0.005))
+    @test_throws "the system says 251.0 m" SystemDefinition(
+        document, changed_system(row -> row["structure"]["length"] = 251.0))
+    system = v3_system_document()
+    filter!(material -> material["name"] != "bridle_line", system["materials"])
+    @test_throws "no materials named bridle_line" SystemDefinition(document, system)
+end
+
+"""The vendored V3 pair copied into a fresh directory, as structure and system paths."""
+function copied_pair()
+    directory = mktempdir()
+    cp(joinpath(@__DIR__, "data", "structure"), joinpath(directory, "structure"))
+    cp(joinpath(@__DIR__, "data", "system_config"), joinpath(directory, "system_config"))
+    return (joinpath(directory, "structure", basename(FIXTURE)),
+            joinpath(directory, "system_config", basename(V3_SYSTEM)))
+end
+
+@testset "a structure is read only with the system file it holds the hash of" begin
+    structure, system = copied_pair()
+    with_v3_models(() -> load_structure(structure), (:tubes,))
+    open(io -> println(io, "# edited"), system, "a")
+    @test_throws "hashes to $(system_sha(system))" with_v3_models(
+        () -> load_structure(structure), (:tubes,))
+end
+
+@testset "saved structures read back with the system file written beside them" begin
+    structure, system = copied_pair()
+    with_v3_models((:tubes,)) do
+        beam = load_structure(structure)
+        psm = load_structure(joinpath(dirname(structure), basename(FIXTURES[2])))
+        directory = mktempdir()
+        paths = joinpath.(directory, ("beam.yml", "psm.yml"))
+        save_structures(joinpath(directory, "system.yml"), paths[1] => beam,
+                        paths[2] => psm; name="v3_kite")
+        @test beam.metadata.system == "system.yml"
+        @test beam.metadata.system_sha == system_sha(joinpath(directory, "system.yml"))
+        @test structure_document(load_structure(paths[1])) == structure_document(beam)
+        @test load_structure(paths[2]).system_tethers == beam.system_tethers
+    end
+end
+
 @testset "a tool's reference columns are names in a document, indices in a definition" begin
+    unregister_v3_models!((:points,))
     register_model!(:points, "anchored", Anchored, ("-", "-"); default=true)
     try
         model = Anchored(1, [2, [Any[1, 0.25], Any["kite", 0.75]]])
@@ -651,7 +722,7 @@ KiteGeometry.model_references(::Type{Anchored}) =
         @test table["data"][1][end - 1:end] == [nothing, nothing]
         @test table["data"][2][end - 1:end] ==
               ["anchor", ["kite", [["anchor", 0.25], ["kite", 0.75]]]]
-        read_back = from_yaml(to_yaml(held)).points
+        read_back = yaml_round_trip(held).points
         @test (read_back[1].anchor, read_back[1].ref_points) == (nothing, nothing)
         @test (read_back[2].anchor, read_back[2].ref_points) ==
               (1, [2, [[1, 0.25], [2, 0.75]]])
@@ -667,7 +738,8 @@ KiteGeometry.model_references(::Type{Anchored}) =
             refused(model))
     finally
         unregister_model!(:points, "anchored")
+        register_v3_models!((:points,))
     end
 end
 
-unregister_model!(:pulleys, "sam_pulley")
+unregister_v3_models!(STAND_IN_BLOCKS)

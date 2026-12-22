@@ -21,53 +21,71 @@ const REFERENCES = Dict(
     (:canopy_faces, :points) => :points,
     (:tubes, :bodies) => :bodies,
     (:tubes, :material) => :materials,
+    (:system_tethers, :material) => :materials,
 )
 
 """
     Metadata(; name, n_points, description="", note="", awesIO_version=AWESIO_VERSION,
-             schema="structure_schema.yml", connectivity_sha="")
+             schema="structure_schema.yml", connectivity_sha="", system="", system_sha="")
 
 Metadata from one keyword argument per field. An empty `connectivity_sha` stands for one not
-yet computed.
+yet computed, an empty `system` and `system_sha` for a structure not yet written beside a
+system file.
 """
 function Metadata(; name, n_points, description="", note="", awesIO_version=AWESIO_VERSION,
-                  schema="structure_schema.yml", connectivity_sha="")
+                  schema="structure_schema.yml", connectivity_sha="", system="",
+                  system_sha="")
     return Metadata(name, description, note, awesIO_version, schema, n_points,
-                    connectivity_sha)
+                    connectivity_sha, system, system_sha)
 end
 
 """
-    SystemDefinition(; metadata, materials, points, segments, spanwise_stations, pulleys,
-                     tethers, winches, wings, canopy_faces, bodies, tubes, extras)
+    SystemMetadata(; name, description="", note="", awesIO_version=AWESIO_VERSION,
+                   schema="system_schema.yml")
+
+The metadata of a system document from one keyword argument per field.
+"""
+function SystemMetadata(; name, description="", note="", awesIO_version=AWESIO_VERSION,
+                        schema="system_schema.yml")
+    return SystemMetadata(name, description, note, awesIO_version, schema)
+end
+
+"""
+    SystemDefinition(; metadata, system_metadata, materials, system_tethers, points,
+                     segments, spanwise_stations, pulleys, tethers, winches, wings,
+                     canopy_faces, bodies, tubes, extras, system_extras)
 
 A system definition from its components, every reference resolved to the index of the
 component it names, and each tether's unset ends those of its segment chain,
 [`tether_ends`](@ref). A `Material` a row gives in place of a name joins `materials`, as
 `name_2`, `name_3`, … where its name is taken, unless a row there has its law and
-parameters. Absent blocks are empty; `extras` holds the blocks the schema does not name.
-Refuses a `metadata.n_points` that is not the number of points, and a point
-riding a tube that is on a body or held in the world.
+parameters. Absent blocks are empty; `system_metadata` is named as `metadata` where not
+given; `extras` and `system_extras` hold what the structure and the system schema do not
+name. Refuses a `metadata.n_points` that is not the number of points, and a point riding a
+tube that is on a body or held in the world.
 """
-function SystemDefinition(; metadata::Metadata, extras=OrderedDict{String, Any}(),
-                          components...)
-    unknown = setdiff(keys(components), keys(BLOCKS))
+function SystemDefinition(; metadata::Metadata,
+                          system_metadata=SystemMetadata(; name=metadata.name),
+                          extras=OrderedDict{String, Any}(),
+                          system_extras=OrderedDict{String, Any}(), components...)
+    unknown = setdiff(keys(components), keys(ALL_BLOCKS))
     isempty(unknown) || throw(ArgumentError("no block named $(join(unknown, ", "))"))
     n_points = length(get(components, :points, ()))
     metadata.n_points == n_points ||
         throw(ArgumentError("metadata.n_points is $(metadata.n_points), not $n_points"))
-    blocks = collect_materials(NamedTuple{keys(BLOCKS)}(
-        convert(Vector{BLOCKS[block]}, get(components, block, BLOCKS[block][]))
-        for block in keys(BLOCKS)))
+    blocks = collect_materials(NamedTuple{keys(ALL_BLOCKS)}(
+        convert(Vector{ALL_BLOCKS[block]}, get(components, block, ALL_BLOCKS[block][]))
+        for block in keys(ALL_BLOCKS)))
     for point in blocks.points
         isnothing(point.tube) || isnothing(point.body) && !point.fixed ||
             throw(ArgumentError("point $(point.name) rides a tube, so it is on no body " *
                                 "and not held in the world"))
     end
-    indices = NamedTuple{keys(BLOCKS)}(name_indices(blocks[block], block)
-                                       for block in keys(BLOCKS))
+    indices = NamedTuple{keys(ALL_BLOCKS)}(name_indices(blocks[block], block)
+                                           for block in keys(ALL_BLOCKS))
     resolved = ([resolve(component, block, indices) for component in blocks[block]]
-                for block in keys(BLOCKS))
-    system = SystemDefinition(metadata, resolved..., extras)
+                for block in keys(ALL_BLOCKS))
+    system = SystemDefinition(metadata, system_metadata, resolved..., extras, system_extras)
     for tether in system.tethers
         tether.start_point, tether.end_point = tether_ends(system, tether)
     end
@@ -156,16 +174,19 @@ of `block`; `nothing` for `nothing`."""
 resolve_index(ref, names, block) = resolve(ref, block, NamedTuple{(block,)}((names,)))
 
 """
-    SystemDefinition(document::AbstractDict; strict=true)
+    SystemDefinition(document::AbstractDict, system_document::AbstractDict; strict=true)
 
-The system definition a parsed awesIO structure document describes. A row reads the columns
-of the model its `model` column registers; a filled cell in any other column the schema does
-not name is refused, or with `strict=false` dropped with a warning. The blocks the schema
-does not name are kept as `extras`, in the order read. Refuses another major
-`awesIO_version` than `AWESIO_VERSION`, warning on another minor one, and a
-`connectivity_sha` that does not describe the document's own tables.
+The system definition a parsed awesIO structure document and the parsed system document it
+names describe. A row reads the columns of the model its `model` column registers; a filled
+cell in any other column the schema does not name is refused, or with `strict=false`
+dropped with a warning. What the schemas do not name is kept as `extras` and
+`system_extras`, in the order read. Refuses another major `awesIO_version` than
+`AWESIO_VERSION`, warning on another minor one, a `connectivity_sha` that does not describe
+the document's own tables, a material name the system lacks, and a tether that disagrees
+with the system's ([`check_tethers`](@ref)).
 """
-function SystemDefinition(document::AbstractDict; strict=true)
+function SystemDefinition(document::AbstractDict, system_document::AbstractDict;
+                          strict=true)
     for block in REQUIRED_BLOCKS
         haskey(document, String(block)) || throw(ArgumentError("no $block block"))
     end
@@ -178,13 +199,99 @@ function SystemDefinition(document::AbstractDict; strict=true)
     extras = OrderedDict{String, Any}(
         name => block for (name, block) in document
         if name != "metadata" && !haskey(BLOCKS, Symbol(name)))
-    system = SystemDefinition(; metadata, extras, tables...)
+    system = SystemDefinition(; metadata, extras, read_system(system_document)...,
+                              tables...)
     sha = connectivity_sha(system)
     metadata.connectivity_sha == sha || throw(ArgumentError(
         "connectivity_sha $(metadata.connectivity_sha) does not describe the document's " *
         "points, segments, bodies, tubes and canopy faces, whose is $sha"))
+    check_tethers(system)
     return system
 end
+
+"""The keyword arguments of `SystemDefinition` a parsed system `document` gives: its
+metadata, materials and tethers, and what else it holds as `system_extras`."""
+function read_system(document)
+    for block in ("metadata", "materials", "components")
+        haskey(document, block) || throw(ArgumentError("no $block block in the system"))
+    end
+    components = document["components"]
+    haskey(components, "tethers") ||
+        throw(ArgumentError("no components.tethers in the system"))
+    fields = document["metadata"]
+    check_version(get(fields, "awesIO_version", nothing))
+    system_metadata = SystemMetadata((to_field(fieldtype(SystemMetadata, field),
+                                               fields[String(field)])
+                                      for field in fieldnames(SystemMetadata))...)
+    materials = [Material(; name=row["name"], law=row["law"], parameters=row["parameters"])
+                 for row in document["materials"]]
+    system_extras = OrderedDict{String, Any}(
+        name => block for (name, block) in document
+        if !(name in ("metadata", "materials", "components")))
+    others = filter(component -> first(component) != "tethers", components)
+    isempty(others) || (system_extras["components"] = others)
+    system_tethers = read_system_tether.(components["tethers"])
+    return (; system_metadata, materials, system_tethers, system_extras)
+end
+
+"""The fields of a `SystemTether` a system document nests under its `structure`."""
+const TETHER_STRUCTURE = Tuple(setdiff(fieldnames(SystemTether),
+                                       (:name, :type, :version, :joints, :model)))
+
+"""The `SystemTether` of the parsed tether `row` of a system document, refusing a
+`structure` field the schema does not name."""
+function read_system_tether(row)
+    structure = (Symbol(field) => value for (field, value) in row["structure"])
+    unknown = setdiff(first.(structure), TETHER_STRUCTURE)
+    isempty(unknown) || throw(ArgumentError(
+        "tether $(row["name"]) of the system holds $(join(unknown, ", ")), which is no " *
+        "field of a system tether"))
+    return SystemTether(; name=row["name"], type=row["type"], version=row["version"],
+                        joints=row["joints"], structure...)
+end
+
+"""The relative difference allowed between lengths and diameters a writer summed or
+printed."""
+const TETHER_TOLERANCE = 1e-9
+
+"""
+    check_tethers(system::SystemDefinition)
+
+Refuses a tether of `system` its system does not list, a segment of one naming another
+material than the system's tether or not repeating its diameter, and rest lengths not
+adding up to its length, as the awesIO validator does. A field the system's tether leaves
+out states nothing.
+"""
+function check_tethers(system::SystemDefinition)
+    for tether in system.tethers
+        name = tether.name
+        haskey(system.system_tethers, name) ||
+            throw(ArgumentError("tether $name is not in the system"))
+        design = system.system_tethers[name]
+        segments = [system.segments[index] for index in tether.segments]
+        for segment in segments
+            isnothing(design.material) || segment.material == design.material ||
+                throw(ArgumentError(
+                    "tether $name segment $(segment.name) names material " *
+                    "$(material_name(system, segment.material)), the system says " *
+                    "$(material_name(system, design.material))"))
+            isnothing(design.diameter) ||
+                !isnothing(segment.diameter) &&
+                isapprox(segment.diameter, design.diameter; rtol=TETHER_TOLERANCE) ||
+                throw(ArgumentError(
+                    "tether $name segment $(segment.name) has diameter " *
+                    "$(segment.diameter) m, the system says $(design.diameter) m"))
+        end
+        total = sum(segment.rest_length for segment in segments; init=0.0)
+        isapprox(total, design.length; rtol=TETHER_TOLERANCE) || throw(ArgumentError(
+            "tether $name segments add up to $total m, the system says " *
+            "$(design.length) m"))
+    end
+    return nothing
+end
+
+"""The name of the material `ref` of `system` names, `nothing` for none."""
+material_name(system, ref) = isnothing(ref) ? nothing : system.materials[ref].name
 
 """Applies the `awesIO_version` rule of `SystemDefinition(document)` to `version`."""
 function check_version(version)
@@ -238,59 +345,111 @@ function row_numbers(system, block, column)
 end
 
 """
+    system_sha(path)
+
+Lowercase hex SHA-256 of the bytes of the system file at `path`, which a structure naming
+that file holds as `metadata.system_sha`.
+"""
+system_sha(path) = bytes2hex(sha256(read(path)))
+
+"""`text` parsed as YAML, its mappings keeping their order."""
+parse_yaml(text) = YAML.load(text; dicttype=OrderedDict{String, Any})
+
+"""
     load_structure(path; strict=true)
 
-The `SystemDefinition` in the YAML structure document at `path`, read as `from_yaml` reads
-it.
+The `SystemDefinition` in the YAML structure document at `path` and the system file its
+`metadata.system` names relative to it, read as `from_yaml` reads them. Refuses a
+`metadata.system_sha` that is not the [`system_sha`](@ref) of that file.
 """
-load_structure(path; strict=true) = from_yaml(read(path, String); strict)
-
-"""
-    from_yaml(text; strict=true)
-
-The `SystemDefinition` in the YAML structure document `text`, read as
-`SystemDefinition(document; strict)` reads it.
-"""
-function from_yaml(text::AbstractString; strict=true)
-    return SystemDefinition(YAML.load(text; dicttype=OrderedDict{String, Any}); strict)
+function load_structure(path; strict=true)
+    text = read(path, String)
+    metadata = get(parse_yaml(text), "metadata", Dict{String, Any}())
+    named = get(metadata, "system", "")
+    isempty(named) && throw(ArgumentError("structure $path names no system file"))
+    system_path = joinpath(dirname(path), named)
+    sha, held = system_sha(system_path), get(metadata, "system_sha", "")
+    held == sha || throw(ArgumentError(
+        "structure $path holds system_sha $held, but $system_path hashes to $sha"))
+    return from_yaml(text, read(system_path, String); strict)
 end
 
 """
-    from_json(text; strict=true)
+    save_structures(system_path, structures::Pair...; name, description="", note="")
 
-The `SystemDefinition` in the JSON structure document `text`, read as
-`SystemDefinition(document; strict)` reads it.
+Writes the system document of the definitions of `structures`, each `path => definition`,
+to `system_path` ([`system_document`](@ref)), then each definition's structure document to
+its path, naming that system file relative to it and its [`system_sha`](@ref). Sets each
+definition's `metadata.system` and `metadata.system_sha` to what its file holds.
 """
-function from_json(text::AbstractString; strict=true)
-    return SystemDefinition(JSON.parse(text; dicttype=OrderedDict{String, Any}); strict)
+function save_structures(system_path, structures::Pair{<:AbstractString}...; name,
+                         description="", note="")
+    definitions = [definition for (_, definition) in structures]
+    write(system_path, to_yaml(system_document(definitions; name, description, note)))
+    sha = system_sha(system_path)
+    for (path, definition) in structures
+        definition.metadata.system = replace(relpath(system_path, dirname(abspath(path))),
+                                             '\\' => '/')
+        definition.metadata.system_sha = sha
+        write(path, to_yaml(definition))
+    end
+    return nothing
 end
 
 """
-    definition(topology::AbstractString; strict=true)
+    from_yaml(text, system_text; strict=true)
 
-The `SystemDefinition` in the JSON structure document a log carries under the key
-`topology`, read as `from_json` reads it.
+The `SystemDefinition` in the YAML structure document `text` and system document
+`system_text`, read as `SystemDefinition(document, system_document; strict)` reads them.
 """
-definition(topology::AbstractString; strict=true) = from_json(topology; strict)
+function from_yaml(text::AbstractString, system_text::AbstractString; strict=true)
+    return SystemDefinition(parse_yaml(text), parse_yaml(system_text); strict)
+end
+
+"""
+    from_json(text, system_text; strict=true)
+
+The `SystemDefinition` in the JSON structure document `text` and system document
+`system_text`, read as `SystemDefinition(document, system_document; strict)` reads them.
+"""
+function from_json(text::AbstractString, system_text::AbstractString; strict=true)
+    return SystemDefinition(JSON.parse(text; dicttype=OrderedDict{String, Any}),
+                            JSON.parse(system_text; dicttype=OrderedDict{String, Any});
+                            strict)
+end
+
+"""
+    definition(topology::AbstractString, system::AbstractString; strict=true)
+
+The `SystemDefinition` in the JSON structure and system documents a log carries under the
+keys `topology` and `system`, read as `from_json` reads them.
+"""
+function definition(topology::AbstractString, system::AbstractString; strict=true)
+    return from_json(topology, system; strict)
+end
 
 """
     definition(log::SysLog; strict=true)
 
-The `SystemDefinition` a log loaded by `load_log` carries under its metadata key
-`topology`.
+The `SystemDefinition` a log loaded by `load_log` carries under its metadata keys `topology`
+and `system`.
 """
-definition(log::SysLog; strict=true) = definition(log.metadata["topology"]; strict)
+function definition(log::SysLog; strict=true)
+    return definition(log.metadata["topology"], log.metadata["system"]; strict)
+end
 
 """
     save_log(logger::Logger, system::SystemDefinition, name="sim_log", compress=true;
              metadata=Dict{String, String}(), kwargs...)
 
-`save_log(logger, name, compress; metadata, kwargs...)` with `system` added to
-`metadata` as JSON under the key `topology`, which `KiteGeometry.definition` reads back.
+`save_log(logger, name, compress; metadata, kwargs...)` with `system` added to `metadata` as
+JSON, its structure document under the key `topology` and its system document under the key
+`system`, which `KiteGeometry.definition` reads back.
 """
 function KiteUtils.save_log(logger::Logger, system::SystemDefinition, name="sim_log",
                             compress=true; metadata=Dict{String, String}(), kwargs...)
-    metadata = merge(metadata, Dict("topology" => to_json(system)))
+    metadata = merge(metadata, Dict("topology" => to_json(system),
+                                    "system" => to_json(system_document(system))))
     return save_log(logger, name, compress; metadata, kwargs...)
 end
 
@@ -299,17 +458,91 @@ end
 
 `structure_document(system)` as YAML text.
 """
-to_yaml(system::SystemDefinition) = YAML.write(structure_document(system))
+to_yaml(system::SystemDefinition) = to_yaml(structure_document(system))
 
 """
     to_json(system::SystemDefinition)
+    to_json(document::AbstractDict)
 
-`structure_document(system)` as JSON text.
+`structure_document(system)`, or a structure or system `document`, as JSON text.
 """
-to_json(system::SystemDefinition) = JSON.json(structure_document(system); pretty=true)
+to_json(system::SystemDefinition) = to_json(structure_document(system))
+to_json(document::AbstractDict) = JSON.json(document; pretty=true)
 
 """The names of the columns of `block` that the schema requires, in order."""
 required_columns(block) = fieldnames(BLOCKS[block])[eachindex(UNITS[block])]
+
+"""
+    system_document(system::SystemDefinition)
+    system_document(definitions::AbstractVector; name, description="", note="")
+
+The awesIO system document of `system`: its `system_metadata`, its materials and its
+tethers, and its `system_extras`. Of several `definitions`, one document under the metadata
+given, holding the materials and tethers of all of them, each once by name; refuses a name
+two of them give different values.
+"""
+function system_document(system::SystemDefinition)
+    fields = system.system_metadata
+    return system_document([system]; name=fields.name, description=fields.description,
+                           note=fields.note)
+end
+function system_document(definitions::AbstractVector; name, description="", note="")
+    metadata = OrderedDict{String, Any}("name" => name, "description" => description,
+                                        "note" => note, "awesIO_version" => AWESIO_VERSION,
+                                        "schema" => "system_schema.yml")
+    materials = union_by_name("materials", (material_entry(material)
+                                            for system in definitions
+                                            for material in system.materials))
+    tethers = union_by_name("tethers", (tether_entry(system, tether)
+                                        for system in definitions
+                                        for tether in system.system_tethers))
+    document = OrderedDict{String, Any}("metadata" => metadata, "materials" => materials)
+    extras = merge(OrderedDict{String, Any}(), (system.system_extras
+                                                for system in definitions)...)
+    components = OrderedDict{String, Any}("tethers" => tethers)
+    merge!(components, get(extras, "components", OrderedDict{String, Any}()))
+    document["components"] = components
+    for (key, value) in extras
+        key == "components" || (document[key] = value)
+    end
+    return document
+end
+
+"""The `entries` with a distinct `name`, each once in the order first given; refuses a name
+two entries give different values."""
+function union_by_name(block, entries)
+    union = OrderedDict{String, OrderedDict{String, Any}}()
+    for entry in entries
+        held = get!(union, entry["name"], entry)
+        held == entry || throw(ArgumentError(
+            "two definitions give the system's $block a $(entry["name"]) that differs"))
+    end
+    return collect(values(union))
+end
+
+"""`material` as an entry of a system document's `materials`."""
+function material_entry(material)
+    writable(material.parameters) || throw(ArgumentError(
+        "materials row $(material.name), column parameters: YAML and JSON cannot write " *
+        "$(repr(material.parameters)) back"))
+    return OrderedDict{String, Any}("name" => String(material.name), "law" => material.law,
+                                    "parameters" => material.parameters)
+end
+
+"""The system's `tether` of `system` as an entry of a system document's
+`components.tethers`, its fields left unset left out."""
+function tether_entry(system, tether)
+    structure = OrderedDict{String, Any}()
+    for field in TETHER_STRUCTURE
+        value = getfield(tether, field)
+        isnothing(value) && continue
+        structure[String(field)] =
+            field == :material ? String(material_name(system, value)) : value
+    end
+    return OrderedDict{String, Any}("name" => String(tether.name), "type" => tether.type,
+                                    "version" => tether.version, "joints" => tether.joints,
+                                    "structure" => structure)
+end
 
 """The components in the `headers`/`units`/`data` table of `block`: the required columns
 leading, then optional and model columns by header. Refuses a filled column they do not read
