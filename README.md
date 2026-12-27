@@ -12,8 +12,8 @@ KiteGeometry describes an airborne wind energy system in one Julia type, `System
 ## What it is good for
 
 - **You describe a system once.** You build it from named rows such as `Point`, `Segment`, `Tether`, `Winch` and `Wing` in Julia, or load it from a YAML file.
-- **You put it where you want it.** `place!` sets each tether to its length and turns the kite to an elevation, azimuth and heading.
-- **You exchange it with other tools.** KiteGeometry reads and writes the [awesIO](https://github.com/awegroup/awesIO) format as YAML and JSON. Loading refuses a file with a broken reference or a column it does not know, and says which one.
+- **You put it where you want it.** `place!` stretches the tethers to the lengths you ask for and turns the kite to the elevation, azimuth and heading you give.
+- **You exchange it with other tools.** KiteGeometry reads and writes the [awesIO](https://github.com/awegroup/awesIO) format as YAML and JSON. By default, loading a structure refuses a reference to a row that does not exist and a filled table column it does not know, and says which one.
 - **You keep it with your results.** `save_log` stores the definition inside a [KiteUtils](https://github.com/OpenSourceAWE/KiteUtils.jl) log, so the log still says which system it belongs to.
 - **You extend it for your own tool.** A package registers a model to add its own columns to a row, such as a damping or a drag coefficient.
 

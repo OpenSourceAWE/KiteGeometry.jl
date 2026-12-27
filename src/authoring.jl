@@ -42,8 +42,8 @@ end
 """
     check_variable_names(data, variables)
 
-Error when a variable name is also used as a component `name`, since references
-to that component would resolve to the variable instead.
+Refuse a variable name that is also used as a component `name`, since references to that
+component would resolve to the variable instead.
 """
 function check_variable_names(data, variables::Dict{String, Any})
     for (key, table) in data
