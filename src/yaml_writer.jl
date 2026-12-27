@@ -4,10 +4,10 @@
 """
     to_yaml(document::AbstractDict)
 
-`document` as YAML 1.2 text whose every value reads back as what it is in YAML 1.1 readers
-as well: a string that could read as anything else is quoted, and a float has its point and
-its exponent's sign. A mapping is written in block style, a list of scalars on one line, and
-a list of lists one inner list per line.
+Return `document` as YAML 1.2 text whose every value reads back as what it is in YAML 1.1
+readers as well: a string that could read as anything else is quoted, and a float has its
+point and its exponent's sign. A mapping is written in block style, a list of scalars on one
+line, and a list of lists one inner list per line.
 """
 function to_yaml(document::AbstractDict)
     io = IOBuffer()
@@ -51,7 +51,7 @@ end
 
 is_collection(value) = value isa Union{AbstractDict, AbstractVector, Tuple}
 
-"""`value` as one line of YAML."""
+"""Return `value` as one line of YAML."""
 function yaml_flow(mapping::AbstractDict)
     entries = (yaml_flow(key) * ": " * yaml_flow(value) for (key, value) in mapping)
     return "{" * join(entries, ", ") * "}"
@@ -73,10 +73,10 @@ function yaml_flow(value)
     throw(ArgumentError("a document cannot hold $(repr(value)), a $(typeof(value))"))
 end
 
-"""The words a YAML 1.1 reader takes for a boolean or null."""
+"""Lists the words a YAML 1.1 reader takes for a boolean or null."""
 const RESERVED_WORDS = ("null", "true", "false", "yes", "no", "on", "off", "y", "n")
 
-"""Whether `text`, unquoted, reads as that string in every YAML reader."""
+"""Return whether `text`, unquoted, reads as that string in every YAML reader."""
 function is_plain_scalar(text)
     return occursin(r"^[A-Za-z_][A-Za-z0-9_.]*$", text) &&
            !(lowercase(text) in RESERVED_WORDS)

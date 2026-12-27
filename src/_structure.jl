@@ -6,13 +6,13 @@
 # 1-Bart-1/awesIO@b85770cea4216dfebae690e066eb0158f3c6c341
 # Update gen/awesio.toml and the vendored schemas instead
 
-"""The awesIO version of the vendored schema."""
+"""Names the awesIO version of the vendored schema."""
 const AWESIO_VERSION = "0.1.0"
 
 """
     Metadata
 
-The `metadata` block of a structure document.
+Holds the `metadata` block of a structure document.
 
 - `name::String`
 - `description::String`
@@ -53,7 +53,7 @@ end
 """
     SystemMetadata
 
-The `metadata` block of a system document.
+Holds the `metadata` block of a system document.
 
 - `name::String`
 - `description::String`
@@ -72,12 +72,12 @@ end
 """
     Material{M}
 
-A material of a system document, a row of `materials`. A stiffness `law` and that law's
-`parameters`, which fix how the material deforms and what it weighs. The laws tools share
-are defined below as `<law>_parameters`, which fix their parameters' names and units and the
-curve they describe. Any other law is free: it names a model its readers implement, and that
-model fixes its parameters. A reader that does not implement a material's law cannot build
-the elements naming it.
+A `Material` is a row of `materials`, the materials of a system document: a stiffness `law`
+and that law's `parameters`, which fix how the material deforms and what it weighs. The laws
+tools share are defined below as `<law>_parameters`, which fix their parameters' names and
+units and the curve they describe. Any other law is free: it names a model its readers
+implement, and that model fixes its parameters. A reader that does not implement a
+material's law cannot build the elements naming it.
 
 - `name::Symbol`: Unique name of a material, by which this file and its structures name it.
 - `law::String`: Name of the stiffness law: `linear`, `membrane` or `breukels2011` as
@@ -96,9 +96,9 @@ end
 """
     SystemTether{M}
 
-A tether of a system document, a row of `system_tethers`. The tether as one component. The
-tether of a structure sharing its name discretises it: its segments repeat this diameter and
-name this material, and their rest lengths add up to this length.
+A `SystemTether` is a row of `system_tethers`, the tethers of a system document: the tether
+as one component. The tether of a structure sharing its name discretises it: its segments
+repeat this diameter and name this material, and their rest lengths add up to this length.
 
 - `name::Symbol`
 - `type::String`
@@ -130,7 +130,7 @@ end
 """
     Point{M}
 
-A row of the `points` block. Mass points.
+A `Point` is a row of the `points` block: mass points.
 
 - `name::Symbol`: Unique name of the point. A writer whose geometry is index-keyed writes
   the index as a string, "1" upwards.
@@ -159,7 +159,7 @@ end
 """
     Segment{M}
 
-A row of the `segments` block. Straight elastic elements between two points.
+A `Segment` is a row of the `segments` block: straight elastic elements between two points.
 
 - `name::Symbol`: Unique name of the segment.
 - `points::NTuple{2, NameRef}`: The two points the segment joins.
@@ -182,12 +182,12 @@ end
 """
     SpanwiseStation{M}
 
-A row of the `spanwise_stations` block. Chordwise sections of a wing. A station's points
-give the local chord, from which a reader derives the section's angle of attack and, where
-the points trace the profile, its airfoil shape. A station's local twist is the angle its
-chord has turned through about the wing's KA y axis from where the document places it,
-positive pitching the leading edge up. A station is not tied to the aerodynamic mesh. A
-wing's stations run from +y to -y of its KA frame.
+A `SpanwiseStation` is a row of the `spanwise_stations` block: chordwise sections of a wing.
+A station's points give the local chord, from which a reader derives the section's angle of
+attack and, where the points trace the profile, its airfoil shape. A station's local twist
+is the angle its chord has turned through about the wing's KA y axis from where the document
+places it, positive pitching the leading edge up. A station is not tied to the aerodynamic
+mesh. A wing's stations run from +y to -y of its KA frame.
 
 - `name::Symbol`: Unique name of the station.
 - `wing::NameRef`: The wing the station is a section of.
@@ -204,7 +204,7 @@ end
 """
     Pulley{M}
 
-A row of the `pulleys` block.
+A `Pulley` is a row of the `pulleys` block.
 
 - `name::Symbol`: Unique name of the pulley.
 - `segments::NTuple{2, NameRef}`: The two segments the pulley trades length between.
@@ -219,10 +219,10 @@ end
 """
     Tether{M}
 
-A row of the `tethers` block. Ordered runs of segments between two points, each discretising
-the tether of the system it shares a name with. The system's tether owns its material,
-diameter and length: each segment names that material and repeats that diameter, and their
-rest lengths add up to that length.
+A `Tether` is a row of the `tethers` block: ordered runs of segments between two points,
+each discretising the tether of the system it shares a name with. The system's tether owns
+its material, diameter and length: each segment names that material and repeats that
+diameter, and their rest lengths add up to that length.
 
 - `name::Symbol`: Unique name of the tether, the name of a tether of the system.
 - `start_point::Union{Nothing, NameRef}`: The point the tether starts at; where unset, its
@@ -255,7 +255,7 @@ end
 """
     Winch{M}
 
-A row of the `winches` block.
+A `Winch` is a row of the `winches` block.
 
 - `name::Symbol`: Unique name of the winch.
 - `tethers::Vector{NameRef}`: The tethers the winch reels together.
@@ -276,8 +276,8 @@ end
 """
     Wing{M}
 
-A row of the `wings` block. Lifting surfaces, each with the stations that section it and at
-most one canopy, meshed by the `canopy_faces` that name the wing.
+A `Wing` is a row of the `wings` block: lifting surfaces, each with the stations that
+section it and at most one canopy, meshed by the `canopy_faces` that name the wing.
 
 - `name::Symbol`: Unique name of the wing.
 - `pos_ENU::MVector{3, Float64}` [m]: The origin of the wing's KA frame, the frame its
@@ -303,9 +303,9 @@ end
 """
     CanopyFace{M}
 
-A row of the `canopy_faces` block. Triangles and quadrilaterals of fabric spanned between
-points, whose mass a reader shares among the corners. How the fabric carries load, as a
-membrane or as springs along its edges, is the reader's model.
+A `CanopyFace` is a row of the `canopy_faces` block: triangles and quadrilaterals of fabric
+spanned between points, whose mass a reader shares among the corners. How the fabric carries
+load, as a membrane or as springs along its edges, is the reader's model.
 
 - `name::Symbol`: Unique name of the face.
 - `wing::NameRef`: The wing whose canopy the face belongs to.
@@ -322,7 +322,7 @@ end
 """
     Body{M}
 
-A row of the `bodies` block. Rigid bodies. A body's KA frame is oriented as
+A `Body` is a row of the `bodies` block: rigid bodies. A body's KA frame is oriented as
 docs/source/conventions.rst defines `_KA` where the body has wing geometry, and as its
 writer likes where it has no leading edge.
 
@@ -351,9 +351,10 @@ end
 """
     Tube{M}
 
-A row of the `tubes` block. Inflated beam elements between two bodies, whose positions fix
-the element's ends and so its rest length. How it curves between those ends belongs to the
-element: only a shape its material's law cannot hold, or a taper, is a chain of tubes.
+A `Tube` is a row of the `tubes` block: inflated beam elements between two bodies, whose
+positions fix the element's ends and so its rest length. How it curves between those ends
+belongs to the element: only a shape its material's law cannot hold, or a taper, is a chain
+of tubes.
 
 - `name::Symbol`: Unique name of the tube.
 - `bodies::NTuple{2, NameRef}`: The two bodies whose positions fix the tube's ends.
@@ -376,7 +377,7 @@ end
 """
     SystemDefinition
 
-A structure document and the system document it names: their metadata, the system's
+Holds a structure document and the system document it names: their metadata, the system's
 materials and tethers, the rows of each table block, and what the schemas do not name.
 
 - `metadata::Metadata`: the structure document's metadata
@@ -417,10 +418,10 @@ struct SystemDefinition
     system_extras::OrderedDict{String, Any}
 end
 
-"""The row type of each list of the system a definition holds."""
+"""Gives the row type of each list of the system a definition holds."""
 const SYSTEM_BLOCKS = (materials = Material, system_tethers = SystemTether)
 
-"""The component type of each table block, in schema order."""
+"""Gives the component type of each table block, in schema order."""
 const BLOCKS = (
     points = Point,
     segments = Segment,
@@ -434,10 +435,10 @@ const BLOCKS = (
     tubes = Tube,
 )
 
-"""The row type of each block of rows a definition holds."""
+"""Gives the row type of each block of rows a definition holds."""
 const ALL_BLOCKS = merge(SYSTEM_BLOCKS, BLOCKS)
 
-"""The unit of each required column of each table block, in order."""
+"""Gives the unit of each required column of each table block, in order."""
 const UNITS = (
     points = ("-", "-", "-", "m"),
     segments = ("-", "-"),
@@ -451,7 +452,7 @@ const UNITS = (
     tubes = ("-", "-"),
 )
 
-"""The unit of each optional column of each block of rows, by name."""
+"""Gives the unit of each optional column of each block of rows, by name."""
 const OPTIONAL_UNITS = (
     materials = (;),
     system_tethers = (diameter = "m", max_tether_force = "N", conductive = "-", material = "-"),
@@ -467,7 +468,7 @@ const OPTIONAL_UNITS = (
     tubes = (diameter = "m", pressure = "Pa", material = "-"),
 )
 
-"""The default of each optional column of each block of rows that has one, by name."""
+"""Gives the default of each optional column of each block of rows that has one, by name."""
 const OPTIONAL_DEFAULTS = (
     materials = (;),
     system_tethers = (;),
@@ -483,5 +484,5 @@ const OPTIONAL_DEFAULTS = (
     tubes = (;),
 )
 
-"""The blocks a structure document must carry."""
+"""Lists the blocks a structure document must carry."""
 const REQUIRED_BLOCKS = (:metadata, :points, :segments)

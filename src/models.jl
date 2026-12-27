@@ -4,39 +4,42 @@
 """
     AbstractModel
 
-Supertype of the models `M` of a component `T{M}`: the parameters a tool attaches to a row
-through the model its `model` column names, one field per extra column.
+`AbstractModel` is the supertype of the models `M` of a component `T{M}`: the parameters a
+tool attaches to a row through the model its `model` column names, one field per extra
+column.
 """
 abstract type AbstractModel end
 
 """
     NoModel <: AbstractModel
 
-The model of a component whose `model` column is absent or names no registered model.
+`NoModel` is the model of a component whose `model` column is absent or names no registered
+model.
 """
 struct NoModel <: AbstractModel end
 
-"""A registered model: its type and the unit of each of its columns, in field order."""
+"""Holds each registered model: its type and the unit of each of its columns, in field
+order."""
 const MODELS = Dict{Tuple{Symbol, String},
                     @NamedTuple{type::Type{<:AbstractModel}, units::Vector{String}}}()
 
-"""The name of the model each block's rows read where its table has no `model` column."""
+"""Names the model each block's rows read where its table has no `model` column."""
 const DEFAULT_MODELS = Dict{Symbol, String}()
 
 """
     model_columns(M)
 
-The fields of the model type `M` that are columns of a document, in order: all of them
-unless `M` adds a method naming fewer. An `M` with fields that are no column is built from
-its columns alone, `M(columns...)`.
+Return the fields of the model type `M` that are columns of a document, in order: all of
+them unless `M` adds a method naming fewer. An `M` with fields that are no column is built
+from its columns alone, `M(columns...)`.
 """
 model_columns(M::Type{<:AbstractModel}) = fieldnames(M)
 
 """
     WeightedRefs(block)
 
-Reference points into `block` as a model column holds them: one reference, a list of
-references, or a list of `[reference, weight]` pairs.
+Describes reference points into `block` as a model column holds them: one reference, a list
+of references, or a list of `[reference, weight]` pairs.
 """
 struct WeightedRefs
     block::Symbol
@@ -45,23 +48,23 @@ end
 """
     model_references(M)
 
-The columns of the model type `M` that refer to rows, as a `NamedTuple` of `column =>
+Return the columns of the model type `M` that refer to rows, as a `NamedTuple` of `column =>
 reference`: a block's name for a reference or a list of them, a [`WeightedRefs`](@ref), or a
 tuple of these for a list holding one of each. A document gives them by name and a
-`SystemDefinition` holds them as indices, as it does the schema's references. None unless
-`M` adds a method.
+`SystemDefinition` holds them as indices, as it does the schema's references. There are none
+unless `M` adds a method.
 """
 model_references(::Type{<:AbstractModel}) = (;)
 
-"""`f` applied to each reference of the reference points `value`, keeping its shape and
-weights."""
+"""Return `f` applied to each reference of the reference points `value`, keeping its shape
+and weights."""
 function map_weighted(f, value)
     value isa AbstractVector || return f(value)
     first(value) isa AbstractVector || return f.(value)
     return [Any[f(ref), weight] for (ref, weight) in value]
 end
 
-"""The model cell `value` with each reference it holds through `reference`
+"""Return the model cell `value` with each reference it holds through `reference`
 ([`model_references`](@ref)) replaced by `f(ref, target)`, `target` being the block it
 refers into; a list of references keeps its `Tuple` or `Vector`."""
 function map_references(f, value, reference)
@@ -75,7 +78,7 @@ function map_references(f, value, reference)
     return map(ref -> f(ref, reference), value)
 end
 
-"""The cells of the list `value` paired with the `references` that give their shapes,
+"""Return the cells of the list `value` paired with the `references` that give their shapes,
 refusing a list of another length."""
 function zip_references(value, references)
     length(value) == length(references) ||
@@ -83,8 +86,8 @@ function zip_references(value, references)
     return zip(value, references)
 end
 
-"""The indices of the rows of `block` the model cell `value` names through `reference`
-([`model_references`](@ref))."""
+"""Return the indices of the rows of `block` the model cell `value` names through
+`reference` ([`model_references`](@ref))."""
 function referenced_rows(value, reference, block)
     rows = Int[]
     map_references((index, target) -> target == block && push!(rows, index), value,
@@ -115,16 +118,16 @@ function register_model!(block::Symbol, name::AbstractString, M::Type{<:Abstract
     return M
 end
 
-"""The name of the model the rows of a `block` table without a `model` column read, or
-`nothing`."""
+"""Return the name of the model the rows of a `block` table without a `model` column read,
+or `nothing`."""
 default_model(block) = get(DEFAULT_MODELS, block, nothing)
 
 """
     row_model(field_value, block, name)
 
-The model of a row of `block`: the one registered under `name`, under the block's default
-where `name` is `missing` for a table without a `model` column, and `NoModel` where that
-names no registered model. Each field of its type `M` is `field_value(M, field, unit)`.
+Return the model of a row of `block`: the one registered under `name`, under the block's
+default where `name` is `missing` for a table without a `model` column, and `NoModel` where
+that names no registered model. Each field of its type `M` is `field_value(M, field, unit)`.
 """
 function row_model(field_value, block, name)
     model = get(MODELS, (block, coalesce(name, default_model(block))), nothing)
@@ -134,7 +137,8 @@ function row_model(field_value, block, name)
               for (field, unit) in zip(model_columns(M), model.units))...)
 end
 
-"""`value` as `field` of model `M`, refusing `nothing` where the field cannot hold it."""
+"""Return `value` as `field` of model `M`, refusing `nothing` where the field cannot hold
+it."""
 function model_value(M, field, value)
     T = fieldtype(M, field)
     isnothing(value) && !(Nothing <: T) &&
@@ -145,8 +149,8 @@ end
 """
     model_type(block, name)
 
-The model registered for `block` under `name`, or `NoModel` for `nothing` or an unregistered
-name.
+Return the model registered for `block` under `name`, or `NoModel` for `nothing` or an
+unregistered name.
 """
 function model_type(block, name)
     model = get(MODELS, (block, name), nothing)
@@ -156,8 +160,9 @@ end
 """
     model_registration(block, M)
 
-The registration for `block` whose type `M` is a subtype of, such as a parametric model's
-`UnionAll`: its name, that type and its column units. `nothing` for `NoModel`.
+Return the registration for `block` whose type `M` is a subtype of, such as a parametric
+model's `UnionAll`: its name, that type and its column units. Return `nothing` for
+`NoModel`.
 """
 function model_registration(block, M)
     M === NoModel && return nothing

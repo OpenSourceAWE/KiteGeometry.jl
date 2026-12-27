@@ -196,10 +196,17 @@ function row_source(name, description, fields)
            "mutable struct $name{M <: AbstractModel} <: Component\n$body\nend\n"
 end
 
+"""The sentence `opening`, continued by the schema's `description` where that is not
+empty."""
+row_description(opening, description) =
+    isempty(description) ? "$opening." : "$opening: $(lowercasefirst(description))"
+
 """Source of the struct holding one row of `block`."""
 function component_source(block, spec)
-    description = "A row of the `$block` block. " * get(spec, "description", "")
-    return row_source(type_name(block), description,
+    name = type_name(block)
+    description = row_description("A `$name` is a row of the `$block` block",
+                                  get(spec, "description", ""))
+    return row_source(name, description,
                       [columns(block, spec); optional_columns(block, spec)])
 end
 
@@ -232,8 +239,9 @@ end
 """Source of `Material`, from the system schema's definition of a material."""
 function material_source(definitions)
     material = definitions["material"]
-    description = "A material of a system document, a row of `materials`. " *
-                  material["description"]
+    description = row_description("A `Material` is a row of `materials`, the materials " *
+                                  "of a system document",
+                                  material["description"])
     return row_source("Material", description,
                       property_fields("materials", material, material["required"],
                                       definitions))
@@ -252,8 +260,9 @@ end
 """Source of `SystemTether`, from the system schema's definitions of a tether and of its
 `structure`."""
 function system_tether_source(definitions)
-    description = "A tether of a system document, a row of `system_tethers`. " *
-                  definitions["tether_structure"]["description"]
+    description = row_description("A `SystemTether` is a row of `system_tethers`, the " *
+                                  "tethers of a system document",
+                                  definitions["tether_structure"]["description"])
     return row_source("SystemTether", description, system_tether_fields(definitions))
 end
 
@@ -294,35 +303,37 @@ function system_source(schema, blocks, definitions)
     optional_defaults = join(("    $block = $(optional_defaults_source(spec)),\n"
                               for (block, spec) in blocks))
     required = join((":$block" for block in schema["required"]), ", ")
-    description = "A structure document and the system document it names: their " *
+    description = "Holds a structure document and the system document it names: their " *
                   "metadata, the system's materials and tethers, the rows of each table " *
                   "block, and what the schemas do not name."
     return docstring("SystemDefinition", description, fields) *
            "struct SystemDefinition\n$body\nend\n\n" *
-           "\"\"\"The row type of each list of the system a definition holds.\"\"\"\n" *
+           "\"\"\"Gives the row type of each list of the system a definition " *
+           "holds.\"\"\"\n" *
            "const SYSTEM_BLOCKS = " *
            "(materials = Material, system_tethers = SystemTether)\n\n" *
-           "\"\"\"The component type of each table block, in schema order.\"\"\"\n" *
+           "\"\"\"Gives the component type of each table block, in schema order.\"\"\"\n" *
            "const BLOCKS = (\n$table)\n\n" *
-           "\"\"\"The row type of each block of rows a definition holds.\"\"\"\n" *
+           "\"\"\"Gives the row type of each block of rows a definition holds.\"\"\"\n" *
            "const ALL_BLOCKS = merge(SYSTEM_BLOCKS, BLOCKS)\n\n" *
-           "\"\"\"The unit of each required column of each table block, in order.\"\"\"\n" *
+           "\"\"\"Gives the unit of each required column of each table block, " *
+           "in order.\"\"\"\n" *
            "const UNITS = (\n$units)\n\n" *
-           "\"\"\"The unit of each optional column of each block of rows, " *
+           "\"\"\"Gives the unit of each optional column of each block of rows, " *
            "by name.\"\"\"\n" *
            "const OPTIONAL_UNITS = (\n    materials = (;),\n" *
            "    system_tethers = $tether_units,\n$optional_units)\n\n" *
-           "\"\"\"The default of each optional column of each block of rows that has " *
-           "one, by name.\"\"\"\n" *
+           "\"\"\"Gives the default of each optional column of each block of rows " *
+           "that has one, by name.\"\"\"\n" *
            "const OPTIONAL_DEFAULTS = (\n    materials = (;),\n" *
            "    system_tethers = (;),\n$optional_defaults)\n\n" *
-           "\"\"\"The blocks a structure document must carry.\"\"\"\n" *
+           "\"\"\"Lists the blocks a structure document must carry.\"\"\"\n" *
            "const REQUIRED_BLOCKS = ($required)\n"
 end
 
 """Source of `AWESIO_VERSION`, the awesIO version gen/awesio.toml records."""
 function version_source()
-    return "\"\"\"The awesIO version of the vendored schema.\"\"\"\n" *
+    return "\"\"\"Names the awesIO version of the vendored schema.\"\"\"\n" *
            "const AWESIO_VERSION = $(repr(AWESIO["awesIO_version"]))\n"
 end
 
@@ -332,9 +343,11 @@ function structure_source(schema, system_schema)
     definitions = system_schema["definitions"]
     blocks = [(name, spec) for (name, spec) in properties if name != "metadata"]
     parts = [HEADER, version_source(),
-             metadata_source("Metadata", "The `metadata` block of a structure document.",
+             metadata_source("Metadata",
+                             "Holds the `metadata` block of a structure document.",
                              properties["metadata"]),
-             metadata_source("SystemMetadata", "The `metadata` block of a system document.",
+             metadata_source("SystemMetadata",
+                             "Holds the `metadata` block of a system document.",
                              system_schema["properties"]["metadata"]),
              material_source(definitions), system_tether_source(definitions),
              (component_source(block, spec) for (block, spec) in blocks)...,

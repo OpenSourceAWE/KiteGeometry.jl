@@ -22,18 +22,18 @@ end
     copy(metadata::Union{Metadata, SystemMetadata})
     copy(system::SystemDefinition)
 
-A new row, model, metadata or definition of the same values, each array, dictionary, row
-and model in it its own, built by its type's constructor taking its fields in order. A model
-whose constructor does not adds its own method.
+Return a new row, model, metadata or definition of the same values, each array, dictionary,
+row and model in it its own, built by its type's constructor taking its fields in order. A
+model whose constructor does not adds its own method.
 """
 Base.copy(value::Union{Component, AbstractModel, Metadata, SystemMetadata,
                        SystemDefinition}) = copy_fields(value)
 
-"""`value` rebuilt from [`copy_value`](@ref) of each of its fields."""
+"""Return `value` rebuilt from [`copy_value`](@ref) of each of its fields."""
 copy_fields(value::T) where {T} =
     T((copy_value(getfield(value, field)) for field in fieldnames(T))...)
 
-"""`value` with each array, dictionary, row and model in it new; any other value is
+"""Return `value` with each array, dictionary, row and model in it new; any other value is
 `value` itself."""
 copy_value(value) = value
 copy_value(row::Union{Component, AbstractModel, Metadata, SystemMetadata}) = copy(row)
@@ -45,8 +45,8 @@ copy_value(dict::AbstractDict) =
 """
     defaults(T)
 
-The keyword arguments a `T(; kwargs...)` constructor fills in when they are not given: every
-optional column its schema default or unset, `default_values(T)`, and the model
+Return the keyword arguments a `T(; kwargs...)` constructor fills in when they are not
+given: every optional column its schema default or unset, `default_values(T)`, and the model
 [`default_row_model`](@ref) gives its block.
 """
 function defaults(T::Type{<:Component})
@@ -59,9 +59,9 @@ end
 """
     default_row_model(block)
 
-The model of a row of `block` that names none and fills none of its columns: the block's
-default model with every column unset, `NoModel` where there is none or it needs a column
-filled.
+Return the model of a row of `block` that names none and fills none of its columns: the
+block's default model with every column unset, `NoModel` where there is none or it needs a
+column filled.
 """
 function default_row_model(block)
     M = model_type(block, default_model(block))
@@ -69,12 +69,13 @@ function default_row_model(block)
     return authoring_model(block, (;))
 end
 
-"""The value the optional column `field` of `block` has where it is left out: the schema's
-default, else `nothing`."""
+"""Return the value the optional column `field` of `block` has where it is left out: the
+schema's default, else `nothing`."""
 optional_default(block, field) = get(OPTIONAL_DEFAULTS[block], field, nothing)
 
-"""The required columns of `T` its constructor fills in: a free point of its own, a tether's
-ends left to its segment chain, and the identity rotation of a wing's or a body's frame."""
+"""Return the required columns of `T` its constructor fills in: a free point of its own, a
+tether's ends left to its segment chain, and the identity rotation of a wing's or a body's
+frame."""
 default_values(::Type{<:Component}) = (;)
 default_values(::Type{<:Point}) = (; fixed=false, body=nothing)
 default_values(::Type{<:Tether}) = (; start_point=nothing, end_point=nothing)
@@ -83,8 +84,8 @@ default_values(::Type{<:Union{Wing, Body}}) = (; Q_KA2ENU=IDENTITY_QUATERNION)
 """
     T(; kwargs...) where {T <: Component}
 
-A component of type `T` from one keyword argument per field, with `defaults(T)` filling
-those not given; `T{M}` takes `M` from `model`. References may be names or indices.
+Build a component of type `T` from one keyword argument per field, with `defaults(T)`
+filling those not given; `T{M}` takes `M` from `model`. References may be names or indices.
 """
 function (T::Type{<:Component})(; kwargs...)
     values = merge(defaults(T), kwargs)
@@ -98,7 +99,8 @@ end
 """
     to_field(T, value)
 
-`value`, as a keyword argument or a structure document gives it, as a field of type `T`.
+Return `value`, as a keyword argument or a structure document gives it, as a field of type
+`T`.
 """
 to_field(T, value) = convert(T, value)
 to_field(::Type{Union{Nothing, T}}, value) where {T} = isnothing(value) ? nothing :
@@ -122,8 +124,8 @@ end
 """
     pos_KA(wing::Wing, pos_ENU)
 
-The position `pos_ENU` [m] in the world, in `wing`'s KA frame: `Rᵀ (pos_ENU − o)`, with `o`
-the wing's `pos_ENU` and `R` the rotation of its `Q_KA2ENU`.
+Return the position `pos_ENU` [m] in the world, in `wing`'s KA frame: `Rᵀ (pos_ENU − o)`,
+with `o` the wing's `pos_ENU` and `R` the rotation of its `Q_KA2ENU`.
 """
 function pos_KA(wing::Wing, pos_ENU)
     return quaternion_to_rotation_matrix(wing.Q_KA2ENU)' * (pos_ENU - wing.pos_ENU)

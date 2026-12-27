@@ -4,14 +4,15 @@
 const Vec3 = SVector{3, Float64}
 const Mat3 = SMatrix{3, 3, Float64, 9}
 
-"""Reference points as a weight per point index, the weights summing to one."""
+"""Holds reference points as a weight per point index, the weights summing to one."""
 const RefPoints = Vector{Pair{Int, Float64}}
 
 """
     WingFrame(origin, z_ref_points, y_ref_points)
 
-The points that fix a wing body's frame: its origin, and the two pairs giving its z and its
-y axis, each a vector of `index => weight` pairs as [`ref_position`](@ref) reads them.
+Names the points that fix a wing body's frame: its origin, and the two pairs giving its z
+and its y axis, each a vector of `index => weight` pairs as [`ref_position`](@ref) reads
+them.
 """
 struct WingFrame
     origin::RefPoints
@@ -24,7 +25,8 @@ end
 """
     quaternion_to_rotation_matrix(q)
 
-Rotation matrix of the scalar-first quaternion `q`, which need not be of unit length.
+Return the rotation matrix of the scalar-first quaternion `q`, which need not be of unit
+length.
 """
 function quaternion_to_rotation_matrix(q)
     w, x, y, z = q
@@ -37,9 +39,9 @@ end
 """
     rotation_matrix_to_quaternion(R)
 
-Scalar-first quaternion of the rotation matrix `R`, from its numerically stable branch: the
-trace where it is positive, else the largest diagonal element. The branch is chosen with
-`ifelse`, so `R` may hold symbolic numbers.
+Return the scalar-first quaternion of the rotation matrix `R`, from its numerically stable
+branch: the trace where it is positive, else the largest diagonal element. The branch is
+chosen with `ifelse`, so `R` may hold symbolic numbers.
 """
 function rotation_matrix_to_quaternion(R)
     trace = R[1, 1] + R[2, 2] + R[3, 3]
@@ -60,31 +62,31 @@ function rotation_matrix_to_quaternion(R)
     return choose(trace > 0, by_trace, by_diagonal)
 end
 
-"""The square root of `x`, zero where `x` is negative."""
+"""Return the square root of `x`, zero where `x` is negative."""
 clamped_sqrt(x) = sqrt(max(x, 0))
 
-"""`a` where `condition` holds, else `b`, element by element."""
+"""Return `a` where `condition` holds, else `b`, element by element."""
 choose(condition, a, b) = SVector(ntuple(i -> ifelse(condition, a[i], b[i]), length(a)))
 
 """
     rotate_v_around_k(v, k, θ)
 
-`v` rotated about the axis `k`, which need not be of unit length, by `θ` [rad].
+Return `v` rotated about the axis `k`, which need not be of unit length, by `θ` [rad].
 """
 function rotate_v_around_k(v, k, θ)
     k = normalize(k)
     return v * cos(θ) + cross(k, v) * sin(θ) + k * dot(k, v) * (1 - cos(θ))
 end
 
-"""Rotation matrix about the axis `k` by `θ` [rad]."""
+"""Return the rotation matrix about the axis `k` by `θ` [rad]."""
 rotation_about(k, θ) = hcat((rotate_v_around_k(axis, k, θ) for axis in eachcol(Mat3(I)))...)
 
 """
     min_rotation(curr_dir, target_dir) -> (axis, angle)
 
-Axis and angle [rad] of the smallest rotation taking the unit vector `curr_dir` onto
-`target_dir`, which adds no roll about either; about some perpendicular axis where the two
-are opposite.
+Return the axis and angle [rad] of the smallest rotation taking the unit vector `curr_dir`
+onto `target_dir`, which adds no roll about either; about some perpendicular axis where the
+two are opposite.
 """
 function min_rotation(curr_dir, target_dir)
     cosang = clamp(dot(curr_dir, target_dir), -1.0, 1.0)
@@ -101,17 +103,17 @@ end
 """
     ref_position(pos, refs)
 
-Weighted position of the reference points `refs`, pairs of a point index and its weight,
-among the positions `pos`.
+Return the weighted position of the reference points `refs`, pairs of a point index and its
+weight, among the positions `pos`.
 """
 ref_position(pos, refs) = sum(weight * pos[index] for (index, weight) in refs)
 
 """
     wing_frame(pos, frame::WingFrame) -> (R, origin)
 
-Rotation into the world and origin of the wing frame `frame` on the positions `pos`: z
-from the first z reference to the second, x across the y references and z, y completing
-the right-handed frame.
+Return the rotation into the world and origin of the wing frame `frame` on the positions
+`pos`: z from the first z reference to the second, x across the y references and z, y
+completing the right-handed frame.
 """
 function wing_frame(pos, frame::WingFrame)
     z_axis = normalize(ref_position(pos, frame.z_ref_points[2]) -
@@ -150,7 +152,8 @@ end
 """
     segment_length(segment, positions)
 
-Length [m] of `segment` between the `positions` [m] of its points, indexed as the points.
+Return the length [m] of `segment` between the `positions` [m] of its points, indexed as the
+points.
 """
 function segment_length(segment, positions)
     return norm(positions[segment.points[1]] - positions[segment.points[2]])
@@ -193,12 +196,13 @@ end
 
 # ==================== TETHER LENGTHS ==================== #
 
-"""Point indices along `tether`, from its start through each segment's far end."""
+"""Return the point indices along `tether`, from its start through each segment's far
+end."""
 function tether_ordered_point_idxs(tether, segments)
     return [tether.start_point; [segments[index].points[2] for index in tether.segments]]
 end
 
-"""`(anchor, free)` endpoints of `tether`: the one in `boundary` and the other, or
+"""Return `(anchor, free)` endpoints of `tether`: the one in `boundary` and the other, or
 `(nothing, nothing)` where neither or both are."""
 function tether_anchor_free(tether, boundary)
     on_start, on_end = tether.start_point in boundary, tether.end_point in boundary
@@ -207,9 +211,9 @@ function tether_anchor_free(tether, boundary)
     return nothing, nothing
 end
 
-"""Body indices carrying each point of `system` when a tether moves it: the body it is fixed
-in, both bodies of the tube it rides, or the body of the wing whose station holds it; none
-for a point that stands free."""
+"""Return the indices of the bodies carrying each point of `system` when a tether moves it:
+the body it is fixed in, both bodies of the tube it rides, or the body of the wing whose
+station holds it; none for a point that stands free."""
 function point_carriers(system)
     carriers = map(system.points) do point
         isnothing(point.body) || return [Int(point.body)]
@@ -226,8 +230,8 @@ end
 """
     connected_body_groups(n_bodies, tubes) -> Vector{Int}
 
-For each of `n_bodies` bodies, the root body of its group of bodies joined by `tubes`; two
-bodies share a root exactly when tubes connect them.
+Return for each of `n_bodies` bodies the root body of its group of bodies joined by `tubes`;
+two bodies share a root exactly when tubes connect them.
 """
 function connected_body_groups(n_bodies, tubes)
     root = collect(1:n_bodies)
@@ -237,14 +241,14 @@ function connected_body_groups(n_bodies, tubes)
     return [group_root!(root, body) for body in 1:n_bodies]
 end
 
-"""The root of `i` in the union-find parents `root`, pointing `i` straight at it."""
+"""Return the root of `i` in the union-find parents `root`, pointing `i` straight at it."""
 function group_root!(root, i)
     root[i] == i && return i
     return root[i] = group_root!(root, root[i])
 end
 
-"""The bodies that translate with `seeds`: those of `bodies` not `fixed` that tubes between
-such bodies join to a seed that is not fixed."""
+"""Return the bodies that translate with `seeds`: those of `bodies` not `fixed` that tubes
+between such bodies join to a seed that is not fixed."""
 function translated_body_idxs(seeds, bodies, tubes)
     free_tubes = [tube for tube in tubes if !any(body -> bodies[body].fixed, tube.bodies)]
     root = connected_body_groups(length(bodies), free_tubes)
@@ -252,8 +256,8 @@ function translated_body_idxs(seeds, bodies, tubes)
     return [body for body in eachindex(bodies) if root[body] in moved_roots]
 end
 
-"""Each point some body carries (`carriers`) mapped to all the points carried by any body of
-its tube-connected group (`root`)."""
+"""Return each point some body carries (`carriers`) mapped to all the points carried by any
+body of its tube-connected group (`root`)."""
 function rigid_point_siblings(carriers, root)
     group_members = Dict{Int, Set{Int}}()
     for (index, bodies) in enumerate(carriers), body in bodies
@@ -266,7 +270,7 @@ function rigid_point_siblings(carriers, root)
     return siblings
 end
 
-"""The points reached from `from` through segments outside `tether` and through
+"""Return the points reached from `from` through segments outside `tether` and through
 `rigid_siblings`, stopping at `boundary`: what moves with the tether's free end. Refuses a
 structure that reaches back to `anchor`."""
 function tether_downstream_idxs(tether, segments, boundary, from, anchor, rigid_siblings)
@@ -300,8 +304,8 @@ function tether_downstream_idxs(tether, segments, boundary, from, anchor, rigid_
     return downstream
 end
 
-"""The tether indices `placed` grouped into clusters whose `reach` (points each touches)
-overlap, by union-find."""
+"""Return the tether indices `placed` grouped into clusters whose `reach` (points each
+touches) overlap, by union-find."""
 function tether_clusters(placed, reach)
     root = collect(eachindex(placed))
     for i in eachindex(placed), j in (i + 1):length(placed)
@@ -315,8 +319,8 @@ function tether_clusters(placed, reach)
     return collect(values(clusters))
 end
 
-"""Translation along the direction of the mean of the anchor-to-free vectors `spans` that
-brings their mean length to `mean_len`, by Newton's method."""
+"""Return the translation along the direction of the mean of the anchor-to-free vectors
+`spans` that brings their mean length to `mean_len`, by Newton's method."""
 function cluster_standoff_shift(spans, mean_len)
     direction = normalize(sum(spans))
     t = 0.0
@@ -434,9 +438,9 @@ end
 """
     tether_rest_length(tether, system, pos)
 
-Rest length [m] of `tether` of `system` at the positions `pos`: its placed length times its
-`init_stretch_frac`, or the length its `init_tether_force` [N] stretches to that length at
-its segments' common unit stiffness, or that length where it gives only an
+Return the rest length [m] of `tether` of `system` at the positions `pos`: its placed length
+times its `init_stretch_frac`, or the length its `init_tether_force` [N] stretches to that
+length at its segments' common unit stiffness, or that length where it gives only an
 `init_stretched_length`; its segments' summed rest length where it gives none.
 """
 function tether_rest_length(tether, system, pos)
@@ -463,8 +467,8 @@ function tether_rest_length(tether, system, pos)
     return stretched * (1 - force / stiffness)
 end
 
-"""The axial stiffness times rest length [N] all segments of `tether` share, from their
-`linear` `materials` and diameters, refusing another law or segments that differ."""
+"""Return the axial stiffness times rest length [N] all segments of `tether` share, from
+their `linear` `materials` and diameters, refusing another law or segments that differ."""
 function tether_unit_stiffness(tether, segments, materials)
     stiffnesses = [unit_stiffness(segments[index], materials) for index in tether.segments]
     any(isnothing, stiffnesses) && error(
@@ -479,7 +483,7 @@ end
     unit_stiffness(material::Material, diameter)
     unit_stiffness(segment, materials)
 
-Axial stiffness times rest length [N] of a line of `material` and `diameter` [m],
+Return the axial stiffness times rest length [N] of a line of `material` and `diameter` [m],
 `youngs_modulus * π (diameter/2)^2`, or of `segment` of its material among `materials`;
 `nothing` where the material's law is not `linear`.
 """

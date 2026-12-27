@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Bart van de Lint
 # SPDX-License-Identifier: MIT
 
-"""The block each reference column of a table block refers into."""
+"""Names the block each reference column of a table block refers into."""
 const REFERENCES = Dict(
     (:points, :body) => :bodies,
     (:points, :tube) => :tubes,
@@ -28,9 +28,9 @@ const REFERENCES = Dict(
     Metadata(; name, n_points, description="", note="", awesIO_version=AWESIO_VERSION,
              schema="structure_schema.yml", connectivity_sha="", system="", system_sha="")
 
-Metadata from one keyword argument per field. An empty `connectivity_sha` stands for one not
-yet computed, an empty `system` and `system_sha` for a structure not yet written beside a
-system file.
+Build a `Metadata` from one keyword argument per field. An empty `connectivity_sha` stands
+for one not yet computed, an empty `system` and `system_sha` for a structure not yet written
+beside a system file.
 """
 function Metadata(; name, n_points, description="", note="", awesIO_version=AWESIO_VERSION,
                   schema="structure_schema.yml", connectivity_sha="", system="",
@@ -43,7 +43,7 @@ end
     SystemMetadata(; name, description="", note="", awesIO_version=AWESIO_VERSION,
                    schema="system_schema.yml")
 
-The metadata of a system document from one keyword argument per field.
+Build the metadata of a system document from one keyword argument per field.
 """
 function SystemMetadata(; name, description="", note="", awesIO_version=AWESIO_VERSION,
                         schema="system_schema.yml")
@@ -55,7 +55,7 @@ end
                      segments, spanwise_stations, pulleys, tethers, winches, wings,
                      canopy_faces, bodies, tubes, extras, system_extras)
 
-A system definition from its components, every reference resolved to the index of the
+Build a system definition from its components, every reference resolved to the index of the
 component it names, and each tether's unset ends those of its segment chain,
 [`tether_ends`](@ref). A `Material` a row gives in place of a name joins `materials`, as
 `name_2`, `name_3`, … where its name is taken, unless a row there has its law and
@@ -92,7 +92,7 @@ function SystemDefinition(; metadata::Metadata,
     return system
 end
 
-"""`blocks` with each `Material` a row gives in place of a name added to `materials`
+"""Return `blocks` with each `Material` a row gives in place of a name added to `materials`
 ([`material!`](@ref)) and named instead."""
 function collect_materials(blocks)
     materials = copy(blocks.materials)
@@ -100,7 +100,7 @@ function collect_materials(blocks)
     return merge(named, (; materials))
 end
 
-"""`row` with each `Material` in it named among `materials` ([`material!`](@ref))."""
+"""Return `row` with each `Material` in it named among `materials` ([`material!`](@ref))."""
 function name_materials(row::T, materials) where {T <: Component}
     values = [getfield(row, column) for column in fieldnames(T)]
     any(value -> value isa Material, values) || return row
@@ -111,8 +111,9 @@ end
 """
     tether_ends(system::SystemDefinition, tether) -> (start_point, end_point)
 
-The two points `tether` of `system` runs between: its own `start_point` and `end_point`
-where set, else its first segment's first point and its last segment's second point.
+Return the two points `tether` of `system` runs between: its own `start_point` and
+`end_point` where set, else its first segment's first point and its last segment's second
+point.
 """
 function tether_ends(system::SystemDefinition, tether)
     (; segments) = system
@@ -120,7 +121,7 @@ function tether_ends(system::SystemDefinition, tether)
             @something(tether.end_point, segments[last(tether.segments)].points[2]))
 end
 
-"""`component` of `block` with every reference in it an index into `indices`' blocks,
+"""Return `component` of `block` with every reference in it an index into `indices`' blocks,
 refusing one that does not resolve with the block, the row's name and the column."""
 function resolve(component::Component, block::Symbol, indices)
     T = typeof(component)
@@ -130,7 +131,7 @@ function resolve(component::Component, block::Symbol, indices)
               for column in fieldnames(T))...)
 end
 
-"""The cell `column` of the row named `row` resolved against `reference`, its refusal
+"""Return the cell `column` of the row named `row` resolved against `reference`, its refusal
 naming `row` and `column`; a model's own columns name themselves."""
 function resolve_column(model::M, ::Nothing, indices, row,
                         column) where {M <: AbstractModel}
@@ -149,14 +150,14 @@ function resolve_column(value, reference, indices, row, column)
     end
 end
 
-"""The model cell `value` with each name or index it holds through `reference` as the index
-of the row it names."""
+"""Return the model cell `value` with each name or index it holds through `reference` as the
+index of the row it names."""
 function resolve(value, reference, indices)
     return map_references((ref, target) -> reference_index(ref, target, indices), value,
                           reference)
 end
-"""The position in `indices` of the row of `target` the reference `ref` names, a name or a
-one-based index, refusing one no row answers to."""
+"""Return the position in `indices` of the row of `target` the reference `ref` names, a name
+or a one-based index, refusing one no row answers to."""
 reference_index(name::AbstractString, target, indices) =
     reference_index(Symbol(name), target, indices)
 function reference_index(name::Symbol, target, indices)
@@ -169,17 +170,17 @@ function reference_index(index::Int, target, indices)
     return index
 end
 
-"""`ref`, a name, a one-based index or a list of them, resolved into the row indices `names`
-of `block`; `nothing` for `nothing`."""
+"""Return `ref`, a name, a one-based index or a list of them, resolved into the row indices
+`names` of `block`; `nothing` for `nothing`."""
 resolve_index(ref, names, block) = resolve(ref, block, NamedTuple{(block,)}((names,)))
 
 """
     SystemDefinition(document::AbstractDict, system_document::AbstractDict; strict=true)
 
-The system definition a parsed awesIO structure document and the parsed system document it
-names describe. A row reads the columns of the model its `model` column registers; a filled
-cell in any other column the schema does not name is refused, or with `strict=false`
-dropped with a warning. What the schemas do not name is kept as `extras` and
+Return the system definition a parsed awesIO structure document and the parsed system
+document it names describe. A row reads the columns of the model its `model` column
+registers; a filled cell in any other column the schema does not name is refused, or with
+`strict=false` dropped with a warning. What the schemas do not name is kept as `extras` and
 `system_extras`, in the order read. Refuses another major `awesIO_version` than
 `AWESIO_VERSION`, warning on another minor one, a `connectivity_sha` that does not describe
 the document's own tables, a material name the system lacks, and a tether that disagrees
@@ -209,7 +210,7 @@ function SystemDefinition(document::AbstractDict, system_document::AbstractDict;
     return system
 end
 
-"""The keyword arguments of `SystemDefinition` a parsed system `document` gives: its
+"""Return the keyword arguments of `SystemDefinition` a parsed system `document` gives: its
 metadata, materials and tethers, and what else it holds as `system_extras`."""
 function read_system(document)
     for block in ("metadata", "materials", "components")
@@ -234,11 +235,11 @@ function read_system(document)
     return (; system_metadata, materials, system_tethers, system_extras)
 end
 
-"""The fields of a `SystemTether` a system document nests under its `structure`."""
+"""Lists the fields of a `SystemTether` a system document nests under its `structure`."""
 const TETHER_STRUCTURE = Tuple(setdiff(fieldnames(SystemTether),
                                        (:name, :type, :version, :joints, :model)))
 
-"""The `SystemTether` of the parsed tether `row` of a system document, refusing a
+"""Return the `SystemTether` of the parsed tether `row` of a system document, refusing a
 `structure` field the schema does not name."""
 function read_system_tether(row)
     structure = (Symbol(field) => value for (field, value) in row["structure"])
@@ -250,7 +251,7 @@ function read_system_tether(row)
                         joints=row["joints"], structure...)
 end
 
-"""The relative difference allowed between lengths and diameters a writer summed or
+"""Sets the relative difference allowed between lengths and diameters a writer summed or
 printed."""
 const TETHER_TOLERANCE = 1e-9
 
@@ -290,7 +291,7 @@ function check_tethers(system::SystemDefinition)
     return nothing
 end
 
-"""The name of the material `ref` of `system` names, `nothing` for none."""
+"""Return the name of the material `ref` of `system` names, `nothing` for none."""
 material_name(system, ref) = isnothing(ref) ? nothing : system.materials[ref].name
 
 """Applies the `awesIO_version` rule of `SystemDefinition(document)` to `version`."""
@@ -308,8 +309,8 @@ end
 """
     connectivity_sha(sections...)
 
-Lowercase hex SHA-256 of the structure schema's connectivity preimage of `sections`, each a
-count and its elements, each element the one-based row numbers it joins.
+Return the lowercase hex SHA-256 of the structure schema's connectivity preimage of
+`sections`, each a count and its elements, each element the one-based row numbers it joins.
 """
 function connectivity_sha(sections...)
     preimage = IOBuffer()
@@ -326,8 +327,8 @@ end
 """
     connectivity_sha(system::SystemDefinition)
 
-The `connectivity_sha` of the points and segments, bodies and tubes, and canopy faces of
-`system`.
+Return the `connectivity_sha` of the points and segments, bodies and tubes, and canopy faces
+of `system`.
 """
 function connectivity_sha(system::SystemDefinition)
     return connectivity_sha(
@@ -336,7 +337,7 @@ function connectivity_sha(system::SystemDefinition)
         (length(system.canopy_faces), row_numbers(system, :canopy_faces, :points)))
 end
 
-"""The one-based row numbers each component of `block` refers to in `column`."""
+"""Return the one-based row numbers each component of `block` refers to in `column`."""
 function row_numbers(system, block, column)
     target = REFERENCES[(block, column)]
     names = getfield(system, target).indices
@@ -347,19 +348,19 @@ end
 """
     system_sha(path)
 
-Lowercase hex SHA-256 of the bytes of the system file at `path`, which a structure naming
-that file holds as `metadata.system_sha`.
+Return the lowercase hex SHA-256 of the bytes of the system file at `path`, which a
+structure naming that file holds as `metadata.system_sha`.
 """
 system_sha(path) = bytes2hex(sha256(read(path)))
 
-"""`text` parsed as YAML, its mappings keeping their order."""
+"""Return `text` parsed as YAML, its mappings keeping their order."""
 parse_yaml(text) = YAML.load(text; dicttype=OrderedDict{String, Any})
 
 """
     load_structure(path; strict=true)
 
-The `SystemDefinition` in the YAML structure document at `path` and the system file its
-`metadata.system` names relative to it, read as `from_yaml` reads them. Refuses a
+Return the `SystemDefinition` in the YAML structure document at `path` and the system file
+its `metadata.system` names relative to it, read as `from_yaml` reads them. Refuses a
 `metadata.system_sha` that is not the [`system_sha`](@ref) of that file.
 """
 function load_structure(path; strict=true)
@@ -399,7 +400,7 @@ end
 """
     from_yaml(text, system_text; strict=true)
 
-The `SystemDefinition` in the YAML structure document `text` and system document
+Return the `SystemDefinition` in the YAML structure document `text` and system document
 `system_text`, read as `SystemDefinition(document, system_document; strict)` reads them.
 """
 function from_yaml(text::AbstractString, system_text::AbstractString; strict=true)
@@ -409,7 +410,7 @@ end
 """
     from_json(text, system_text; strict=true)
 
-The `SystemDefinition` in the JSON structure document `text` and system document
+Return the `SystemDefinition` in the JSON structure document `text` and system document
 `system_text`, read as `SystemDefinition(document, system_document; strict)` reads them.
 """
 function from_json(text::AbstractString, system_text::AbstractString; strict=true)
@@ -421,8 +422,8 @@ end
 """
     definition(topology::AbstractString, system::AbstractString; strict=true)
 
-The `SystemDefinition` in the JSON structure and system documents a log carries under the
-keys `topology` and `system`, read as `from_json` reads them.
+Return the `SystemDefinition` in the JSON structure and system documents a log carries under
+the keys `topology` and `system`, read as `from_json` reads them.
 """
 function definition(topology::AbstractString, system::AbstractString; strict=true)
     return from_json(topology, system; strict)
@@ -431,8 +432,8 @@ end
 """
     definition(log::SysLog; strict=true)
 
-The `SystemDefinition` a log loaded by `load_log` carries under its metadata keys `topology`
-and `system`.
+Return the `SystemDefinition` a log loaded by `load_log` carries under its metadata keys
+`topology` and `system`.
 """
 function definition(log::SysLog; strict=true)
     return definition(log.metadata["topology"], log.metadata["system"]; strict)
@@ -442,9 +443,9 @@ end
     save_log(logger::Logger, system::SystemDefinition, name="sim_log", compress=true;
              metadata=Dict{String, String}(), kwargs...)
 
-`save_log(logger, name, compress; metadata, kwargs...)` with `system` added to `metadata` as
-JSON, its structure document under the key `topology` and its system document under the key
-`system`, which `KiteGeometry.definition` reads back.
+Call `save_log(logger, name, compress; metadata, kwargs...)` with `system` added to
+`metadata` as JSON, its structure document under the key `topology` and its system document
+under the key `system`, which `KiteGeometry.definition` reads back.
 """
 function KiteUtils.save_log(logger::Logger, system::SystemDefinition, name="sim_log",
                             compress=true; metadata=Dict{String, String}(), kwargs...)
@@ -456,7 +457,7 @@ end
 """
     to_yaml(system::SystemDefinition)
 
-`structure_document(system)` as YAML text.
+Return `structure_document(system)` as YAML text.
 """
 to_yaml(system::SystemDefinition) = to_yaml(structure_document(system))
 
@@ -464,22 +465,22 @@ to_yaml(system::SystemDefinition) = to_yaml(structure_document(system))
     to_json(system::SystemDefinition)
     to_json(document::AbstractDict)
 
-`structure_document(system)`, or a structure or system `document`, as JSON text.
+Return `structure_document(system)`, or a structure or system `document`, as JSON text.
 """
 to_json(system::SystemDefinition) = to_json(structure_document(system))
 to_json(document::AbstractDict) = JSON.json(document; pretty=true)
 
-"""The names of the columns of `block` that the schema requires, in order."""
+"""Return the names of the columns of `block` that the schema requires, in order."""
 required_columns(block) = fieldnames(BLOCKS[block])[eachindex(UNITS[block])]
 
 """
     system_document(system::SystemDefinition)
     system_document(definitions::AbstractVector; name, description="", note="")
 
-The awesIO system document of `system`: its `system_metadata`, its materials and its
-tethers, and its `system_extras`. Of several `definitions`, one document under the metadata
-given, holding the materials and tethers of all of them, each once by name; refuses a name
-two of them give different values.
+Return the awesIO system document of `system`: its `system_metadata`, its materials and its
+tethers, and its `system_extras`. Given several `definitions`, return one document under the
+metadata given, holding the materials and tethers of all of them, each once by name; refuses
+a name two of them give different values.
 """
 function system_document(system::SystemDefinition)
     fields = system.system_metadata
@@ -508,8 +509,8 @@ function system_document(definitions::AbstractVector; name, description="", note
     return document
 end
 
-"""The `entries` with a distinct `name`, each once in the order first given; refuses a name
-two entries give different values."""
+"""Return the `entries` with a distinct `name`, each once in the order first given; refuses
+a name two entries give different values."""
 function union_by_name(block, entries)
     union = OrderedDict{String, OrderedDict{String, Any}}()
     for entry in entries
@@ -520,7 +521,7 @@ function union_by_name(block, entries)
     return collect(values(union))
 end
 
-"""`material` as an entry of a system document's `materials`."""
+"""Return `material` as an entry of a system document's `materials`."""
 function material_entry(material)
     writable(material.parameters) || throw(ArgumentError(
         "materials row $(material.name), column parameters: YAML and JSON cannot write " *
@@ -529,7 +530,7 @@ function material_entry(material)
                                     "parameters" => material.parameters)
 end
 
-"""The system's `tether` of `system` as an entry of a system document's
+"""Return the system's `tether` of `system` as an entry of a system document's
 `components.tethers`, its fields left unset left out."""
 function tether_entry(system, tether)
     structure = OrderedDict{String, Any}()
@@ -544,9 +545,9 @@ function tether_entry(system, tether)
                                     "structure" => structure)
 end
 
-"""The components in the `headers`/`units`/`data` table of `block`: the required columns
-leading, then optional and model columns by header. Refuses a filled column they do not read
-unless `strict` is false, which warns."""
+"""Return the components in the `headers`/`units`/`data` table of `block`: the required
+columns leading, then optional and model columns by header. Refuses a filled column they do
+not read unless `strict` is false, which warns."""
 function read_table(block, table, strict)
     T = BLOCKS[block]
     headers = table["headers"]
@@ -586,8 +587,8 @@ function read_table(block, table, strict)
     return components
 end
 
-"""The index of each optional column of `block` among `headers`, refusing one whose unit
-is not the schema's."""
+"""Return the index of each optional column of `block` among `headers`, refusing one whose
+unit is not the schema's."""
 function optional_column_indices(block, headers, units)
     indices = Dict{Symbol, Int}()
     for (field, unit) in pairs(OPTIONAL_UNITS[block])
@@ -600,15 +601,15 @@ function optional_column_indices(block, headers, units)
     return indices
 end
 
-"""The `headers` of the filled `cells` that `model` does not read."""
+"""Return the `headers` of the filled `cells` that `model` does not read."""
 function unread_columns(headers, cells, model)
     read = model isa NoModel ? () : ("model", String.(model_columns(typeof(model)))...)
     return (header for (header, cell) in zip(headers, cells)
             if !isnothing(cell) && !(header in read))
 end
 
-"""The `field` of the model `M` in `row`, from the column of that name, unset where the
-column is absent. Refuses a column not in the registered `unit`."""
+"""Return the `field` of the model `M` in `row`, from the column of that name, unset where
+the column is absent. Refuses a column not in the registered `unit`."""
 function model_field(M, field, unit, headers, units, row)
     column = findfirst(==(String(field)), headers)
     isnothing(column) && return model_value(M, field, nothing)
@@ -620,10 +621,10 @@ end
 """
     structure_document(system::SystemDefinition)
 
-The awesIO structure document of `system`, as `SystemDefinition` reads it: references by
-name, model columns after the schema's, extra blocks after the schema's, empty optional
-blocks and optional columns no row sets off their default left out. Its `awesIO_version`
-is `AWESIO_VERSION` and its `connectivity_sha` that of `system`'s own tables, whatever
+Return the awesIO structure document of `system`, as `SystemDefinition` reads it: references
+by name, model columns after the schema's, extra blocks after the schema's, empty optional
+blocks and optional columns no row sets off their default left out. Its `awesIO_version` is
+`AWESIO_VERSION` and its `connectivity_sha` that of `system`'s own tables, whatever
 `system.metadata` holds.
 """
 function structure_document(system::SystemDefinition)
@@ -640,10 +641,10 @@ function structure_document(system::SystemDefinition)
     return merge!(document, system.extras)
 end
 
-"""The `headers`/`units`/`data` table of the components `rows` of `block`: the required
-columns and the optional columns a row sets off their default, then each column of a row's
-model that a row fills, after the `model` column unless every row reads the block's default
-model."""
+"""Return the `headers`/`units`/`data` table of the components `rows` of `block`: the
+required columns and the optional columns a row sets off their default, then each column of
+a row's model that a row fills, after the `model` column unless every row reads the block's
+default model."""
 function write_table(system, block, rows)
     filled = [field for field in keys(OPTIONAL_UNITS[block])
               if any(row -> getfield(row, field) != optional_default(block, field), rows)]
@@ -679,21 +680,21 @@ function write_table(system, block, rows)
         "data" => data)
 end
 
-"""Whether a document cell holds only numbers, strings, `nothing` and vectors and tables of
-them, which YAML and JSON write and read back."""
+"""Return whether a document cell holds only numbers, strings, `nothing` and vectors and
+tables of them, which YAML and JSON write and read back."""
 writable(::Union{Real, AbstractString, Nothing}) = true
 writable(cells::AbstractVector) = all(writable, cells)
 writable(table::AbstractDict) = all(writable, values(table))
 writable(value) = false
 
-"""Whether a row registered as `registration` reads the default model of `block`."""
+"""Return whether a row registered as `registration` reads the default model of `block`."""
 function reads_default(registration, block)
     return !isnothing(registration) && registration.name == default_model(block)
 end
 
-"""The cell of `model` of a row of `system`, registered as `registration`, in the model
-column `header`: the registered name for `model`, else the field of that name, `nothing`
-where it has none."""
+"""Return the cell of `model` of a row of `system`, registered as `registration`, in the
+model column `header`: the registered name for `model`, else the field of that name,
+`nothing` where it has none."""
 function model_cell(model, registration, header, system)
     header == "model" && return isnothing(registration) ? nothing : registration.name
     column = Symbol(header)
@@ -705,10 +706,10 @@ end
 """
     document_cell(value)
 
-`value` as a cell of a structure document: a number, string or `nothing`, or a vector or
-table (an `AbstractDict` with string keys) of these, which the YAML and JSON writers write.
-A tool whose model column holds a value of its own type adds a method for that type; the
-model's constructor reads the cell back.
+Return `value` as a cell of a structure document: a number, string or `nothing`, or a vector
+or table (an `AbstractDict` with string keys) of these, which the YAML and JSON writers
+write. A tool whose model column holds a value of its own type adds a method for that type;
+the model's constructor reads the cell back.
 """
 document_cell(value) = value
 document_cell(name::Symbol) = String(name)
@@ -716,13 +717,13 @@ document_cell(values::AbstractVector) = [document_cell(value) for value in Vecto
 document_cell(values::Tuple) = document_cell(collect(values))
 document_cell(rows::StaticMatrix) = [collect(row) for row in eachrow(rows)]
 
-"""The model cell `value` as a structure document writes it, each reference it holds through
-`reference` by name."""
+"""Return the model cell `value` as a structure document writes it, each reference it holds
+through `reference` by name."""
 function document_value(value, reference, system)
     return document_cell(map_references(
         (ref, target) -> reference_name(ref, target, system), value, reference))
 end
 
-"""The name of the row of `target` in `system` the reference `ref` names."""
+"""Return the name of the row of `target` in `system` the reference `ref` names."""
 reference_name(index::Int, target, system) = getfield(system, target)[index].name
 reference_name(name, target, system) = name
