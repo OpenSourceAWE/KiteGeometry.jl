@@ -258,7 +258,7 @@ const TETHER_TOLERANCE = 1e-9
 """
     check_tethers(system::SystemDefinition)
 
-Refuses a tether of `system` its system does not list, a segment of one naming another
+Refuse a tether of `system` its system does not list, a segment of one naming another
 material than the system's tether or not repeating its diameter, and rest lengths not
 adding up to its length, as the awesIO validator does. A field the system's tether leaves
 out states nothing.
@@ -294,7 +294,7 @@ end
 """Return the name of the material `ref` of `system` names, `nothing` for none."""
 material_name(system, ref) = isnothing(ref) ? nothing : system.materials[ref].name
 
-"""Applies the `awesIO_version` rule of `SystemDefinition(document)` to `version`."""
+"""Apply the `awesIO_version` rule of `SystemDefinition(document)` to `version`."""
 function check_version(version)
     version isa AbstractString || throw(ArgumentError(
         "awesIO_version must be a quoted version string, not $(repr(version))"))
@@ -378,9 +378,9 @@ end
 """
     save_structures(system_path, structures::Pair...; name, description="", note="")
 
-Writes the system document of the definitions of `structures`, each `path => definition`,
+Write the system document of the definitions of `structures`, each `path => definition`,
 to `system_path` ([`system_document`](@ref)), then each definition's structure document to
-its path, naming that system file relative to it and its [`system_sha`](@ref). Sets each
+its path, naming that system file relative to it and its [`system_sha`](@ref). Set each
 definition's `metadata.system` and `metadata.system_sha` to what its file holds.
 """
 function save_structures(system_path, structures::Pair{<:AbstractString}...; name,

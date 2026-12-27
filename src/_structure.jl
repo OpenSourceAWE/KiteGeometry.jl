@@ -72,12 +72,12 @@ end
 """
     Material{M}
 
-A `Material` is a row of `materials`, the materials of a system document: a stiffness `law`
-and that law's `parameters`, which fix how the material deforms and what it weighs. The laws
-tools share are defined below as `<law>_parameters`, which fix their parameters' names and
-units and the curve they describe. Any other law is free: it names a model its readers
-implement, and that model fixes its parameters. A reader that does not implement a
-material's law cannot build the elements naming it.
+A `Material` is a row of `materials`, the materials of a system document, and holds a
+stiffness `law` and that law's `parameters`, which fix how the material deforms and what it
+weighs. The laws tools share are defined below as `<law>_parameters`, which fix their
+parameters' names and units and the curve they describe. Any other law is free: it names a
+model its readers implement, and that model fixes its parameters. A reader that does not
+implement a material's law cannot build the elements naming it.
 
 - `name::Symbol`: Unique name of a material, by which this file and its structures name it.
 - `law::String`: Name of the stiffness law: `linear`, `membrane` or `breukels2011` as
@@ -96,9 +96,10 @@ end
 """
     SystemTether{M}
 
-A `SystemTether` is a row of `system_tethers`, the tethers of a system document: the tether
-as one component. The tether of a structure sharing its name discretises it: its segments
-repeat this diameter and name this material, and their rest lengths add up to this length.
+A `SystemTether` is a row of `system_tethers`, the tethers of a system document, and holds
+the tether as one component. The tether of a structure sharing its name discretises it: its
+segments repeat this diameter and name this material, and their rest lengths add up to this
+length.
 
 - `name::Symbol`
 - `type::String`
@@ -130,7 +131,7 @@ end
 """
     Point{M}
 
-A `Point` is a row of the `points` block: mass points.
+A `Point` is a row of the `points` block, which holds mass points.
 
 - `name::Symbol`: Unique name of the point. A writer whose geometry is index-keyed writes
   the index as a string, "1" upwards.
@@ -159,7 +160,8 @@ end
 """
     Segment{M}
 
-A `Segment` is a row of the `segments` block: straight elastic elements between two points.
+A `Segment` is a row of the `segments` block, which holds straight elastic elements between
+two points.
 
 - `name::Symbol`: Unique name of the segment.
 - `points::NTuple{2, NameRef}`: The two points the segment joins.
@@ -182,12 +184,12 @@ end
 """
     SpanwiseStation{M}
 
-A `SpanwiseStation` is a row of the `spanwise_stations` block: chordwise sections of a wing.
-A station's points give the local chord, from which a reader derives the section's angle of
-attack and, where the points trace the profile, its airfoil shape. A station's local twist
-is the angle its chord has turned through about the wing's KA y axis from where the document
-places it, positive pitching the leading edge up. A station is not tied to the aerodynamic
-mesh. A wing's stations run from +y to -y of its KA frame.
+A `SpanwiseStation` is a row of the `spanwise_stations` block, which holds chordwise
+sections of a wing. A station's points give the local chord, from which a reader derives the
+section's angle of attack and, where the points trace the profile, its airfoil shape. A
+station's local twist is the angle its chord has turned through about the wing's KA y axis
+from where the document places it, positive pitching the leading edge up. A station is not
+tied to the aerodynamic mesh. A wing's stations run from +y to -y of its KA frame.
 
 - `name::Symbol`: Unique name of the station.
 - `wing::NameRef`: The wing the station is a section of.
@@ -219,10 +221,10 @@ end
 """
     Tether{M}
 
-A `Tether` is a row of the `tethers` block: ordered runs of segments between two points,
-each discretising the tether of the system it shares a name with. The system's tether owns
-its material, diameter and length: each segment names that material and repeats that
-diameter, and their rest lengths add up to that length.
+A `Tether` is a row of the `tethers` block, which holds ordered runs of segments between two
+points, each discretising the tether of the system it shares a name with. The system's
+tether owns its material, diameter and length: each segment names that material and repeats
+that diameter, and their rest lengths add up to that length.
 
 - `name::Symbol`: Unique name of the tether, the name of a tether of the system.
 - `start_point::Union{Nothing, NameRef}`: The point the tether starts at; where unset, its
@@ -276,8 +278,8 @@ end
 """
     Wing{M}
 
-A `Wing` is a row of the `wings` block: lifting surfaces, each with the stations that
-section it and at most one canopy, meshed by the `canopy_faces` that name the wing.
+A `Wing` is a row of the `wings` block, which holds lifting surfaces, each with the stations
+that section it and at most one canopy, meshed by the `canopy_faces` that name the wing.
 
 - `name::Symbol`: Unique name of the wing.
 - `pos_ENU::MVector{3, Float64}` [m]: The origin of the wing's KA frame, the frame its
@@ -303,9 +305,10 @@ end
 """
     CanopyFace{M}
 
-A `CanopyFace` is a row of the `canopy_faces` block: triangles and quadrilaterals of fabric
-spanned between points, whose mass a reader shares among the corners. How the fabric carries
-load, as a membrane or as springs along its edges, is the reader's model.
+A `CanopyFace` is a row of the `canopy_faces` block, which holds triangles and
+quadrilaterals of fabric spanned between points, whose mass a reader shares among the
+corners. How the fabric carries load, as a membrane or as springs along its edges, is the
+reader's model.
 
 - `name::Symbol`: Unique name of the face.
 - `wing::NameRef`: The wing whose canopy the face belongs to.
@@ -322,9 +325,9 @@ end
 """
     Body{M}
 
-A `Body` is a row of the `bodies` block: rigid bodies. A body's KA frame is oriented as
-docs/source/conventions.rst defines `_KA` where the body has wing geometry, and as its
-writer likes where it has no leading edge.
+A `Body` is a row of the `bodies` block, which holds rigid bodies. A body's KA frame is
+oriented as docs/source/conventions.rst defines `_KA` where the body has wing geometry, and
+as its writer likes where it has no leading edge.
 
 - `name::Symbol`: Unique name of the body.
 - `pos_ENU::MVector{3, Float64}` [m]: The body's origin, the centre of its own mass, in the
@@ -351,10 +354,10 @@ end
 """
     Tube{M}
 
-A `Tube` is a row of the `tubes` block: inflated beam elements between two bodies, whose
-positions fix the element's ends and so its rest length. How it curves between those ends
-belongs to the element: only a shape its material's law cannot hold, or a taper, is a chain
-of tubes.
+A `Tube` is a row of the `tubes` block, which holds inflated beam elements between two
+bodies, whose positions fix the element's ends and so its rest length. How it curves between
+those ends belongs to the element: only a shape its material's law cannot hold, or a taper,
+is a chain of tubes.
 
 - `name::Symbol`: Unique name of the tube.
 - `bodies::NTuple{2, NameRef}`: The two bodies whose positions fix the tube's ends.

@@ -940,7 +940,7 @@ end
 """
     check_point_wings(draft, point_wings)
 
-Refuses a point of `draft` naming in `point_wings` a wing that does not exist
+Refuse a point of `draft` naming in `point_wings` a wing that does not exist
 ([`KiteGeometry.point_wing_index`](@ref)), and a station's point naming another wing than
 the station's, or none; a point a tether adds names none.
 """
