@@ -4,10 +4,10 @@
 """
     to_yaml(document::AbstractDict)
 
-`document` as YAML 1.2 text whose every value reads back as what it is in YAML 1.1 readers
-as well: a string that could read as anything else is quoted, and a float has its point and
-its exponent's sign. A mapping is written in block style, a list of scalars on one line, and
-a list of lists one inner list per line.
+Return `document` as YAML 1.2 text whose every value reads back as what it is in YAML 1.1
+readers as well: a string that could read as anything else is quoted, and a float has its
+point and its exponent's sign. A mapping is written in block style, a list of scalars on one
+line, and a list of lists one inner list per line.
 """
 function to_yaml(document::AbstractDict)
     io = IOBuffer()
@@ -15,7 +15,7 @@ function to_yaml(document::AbstractDict)
     return String(take!(io))
 end
 
-"""Writes `mapping` one key per line at `indent`, the first key at `first_indent`."""
+"""Write `mapping` one key per line at `indent`, the first key at `first_indent`."""
 function write_mapping(io, mapping, indent, first_indent)
     for (index, (key, value)) in enumerate(mapping)
         print(io, " "^(index == 1 ? first_indent : indent), yaml_flow(key), ":")
@@ -24,7 +24,7 @@ function write_mapping(io, mapping, indent, first_indent)
     return nothing
 end
 
-"""Writes the `value` of a key at `indent`, on its line where it fits there."""
+"""Write the `value` of a key at `indent`, on its line where it fits there."""
 function write_value(io, value, indent)
     if value isa AbstractDict && !isempty(value)
         println(io)
@@ -38,7 +38,7 @@ function write_value(io, value, indent)
     return nothing
 end
 
-"""Writes `item` of a block list at `indent`."""
+"""Write `item` of a block list at `indent`."""
 function write_item(io, item, indent)
     print(io, " "^indent, "- ")
     if item isa AbstractDict && !isempty(item)
@@ -51,7 +51,7 @@ end
 
 is_collection(value) = value isa Union{AbstractDict, AbstractVector, Tuple}
 
-"""`value` as one line of YAML."""
+"""Return `value` as one line of YAML."""
 function yaml_flow(mapping::AbstractDict)
     entries = (yaml_flow(key) * ": " * yaml_flow(value) for (key, value) in mapping)
     return "{" * join(entries, ", ") * "}"
@@ -73,10 +73,10 @@ function yaml_flow(value)
     throw(ArgumentError("a document cannot hold $(repr(value)), a $(typeof(value))"))
 end
 
-"""The words a YAML 1.1 reader takes for a boolean or null."""
+"""Lists the words a YAML 1.1 reader takes for a boolean or null."""
 const RESERVED_WORDS = ("null", "true", "false", "yes", "no", "on", "off", "y", "n")
 
-"""Whether `text`, unquoted, reads as that string in every YAML reader."""
+"""Return whether `text`, unquoted, reads as that string in every YAML reader."""
 function is_plain_scalar(text)
     return occursin(r"^[A-Za-z_][A-Za-z0-9_.]*$", text) &&
            !(lowercase(text) in RESERVED_WORDS)

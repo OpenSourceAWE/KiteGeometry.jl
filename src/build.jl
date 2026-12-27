@@ -40,18 +40,18 @@ COLUMN_TYPES = Dict(
 )
 JSON_TYPES = Dict("string" => "String", "integer" => "Int", "boolean" => "Bool",
                   "number" => "Float64", "object" => "OrderedDict{String, Any}")
-"""The required columns a row built in Julia may leave unset, each with what
+"""Lists the required columns a row built in Julia may leave unset, each with what
 `SystemDefinition` fills it with."""
 DERIVED_COLUMNS = Dict(
     ("tethers", "start_point") => "its first segment's first point",
     ("tethers", "end_point") => "its last segment's second point",
 )
-"""The material columns a row built in Julia may give as the `Material` itself, which
+"""Lists the material columns a row built in Julia may give as the `Material` itself, which
 `SystemDefinition` adds to the `materials` block."""
 INLINE_MATERIALS = Set([("segments", "material"), ("wings", "canopy_material"),
                         ("tubes", "material"), ("system_tethers", "material")])
 
-"""Julia type name of the rows of `block`: `bodies` gives `Body`, `canopy_faces`
+"""Return the Julia type name of the rows of `block`: `bodies` gives `Body`, `canopy_faces`
 `CanopyFace`."""
 function type_name(block)
     singular = endswith(block, "ies") ? block[1:(end - 3)] * "y" :
@@ -59,7 +59,7 @@ function type_name(block)
     return join(uppercasefirst.(split(singular, "_")))
 end
 
-"""`text` re-flowed into lines of at most `WIDTH - indent` characters."""
+"""Return `text` re-flowed into lines of at most `WIDTH - indent` characters."""
 function wrap(text, indent=0)
     lines = String[]
     line = ""
@@ -74,8 +74,8 @@ function wrap(text, indent=0)
     return join(lines, "\n")
 end
 
-"""Docstring of a type: its signature, its description and one bullet per field, with
-the field's unit where it is a quantity."""
+"""Return the docstring of a type: its signature, its description and one bullet per field,
+with the field's unit where it is a quantity."""
 function docstring(signature, description, fields)
     bullets = String[]
     for (name, type, text, unit) in fields
@@ -88,10 +88,10 @@ function docstring(signature, description, fields)
            "$(join(bullets, "\n"))\n\"\"\"\n"
 end
 
-"""Definition name a `data` item refers to, from its `\$ref`."""
+"""Return the definition name a `data` item refers to, from its `\$ref`."""
 definition(item) = last(split(item["\$ref"], "/"))
 
-"""Julia type of a `data` item: its JSON type's or a union of its JSON types, its
+"""Return the Julia type of a `data` item: its JSON type's or a union of its JSON types, its
 definition's, or that or `nothing` for a `oneOf` of a definition and null."""
 function column_type(item)
     if haskey(item, "type")
@@ -106,8 +106,8 @@ function column_type(item)
     return "Union{Nothing, $(column_type(only(references)))}"
 end
 
-"""`(header, Julia type, description, unit)` of every required column of `block`, those of
-`DERIVED_COLUMNS` admitting `nothing`."""
+"""Return `(header, Julia type, description, unit)` of every required column of `block`,
+those of `DERIVED_COLUMNS` admitting `nothing`."""
 function columns(block, spec)
     parts = filter(part -> haskey(part, "properties"), spec["allOf"])
     length(parts) == 1 || error("block $block has no single allOf entry with properties")
@@ -133,18 +133,18 @@ function columns(block, spec)
     return fields
 end
 
-"""Julia type of the optional `column`: its value's, admitting `nothing` unless the value
-has a `default`."""
+"""Return the Julia type of the optional `column`: its value's, admitting `nothing` unless
+the value has a `default`."""
 function optional_type(column)
     type = column_type(column["value"])
     return haskey(column["value"], "default") ? type : nullable(type)
 end
 
-"""`type` admitting `nothing`, as Julia source."""
+"""Return `type` admitting `nothing`, as Julia source."""
 nullable(type) = startswith(type, "Union{Nothing, ") ? type : "Union{Nothing, $type}"
 
-"""`(header, Julia type, description, unit)` of every optional column of `block`, those of
-`INLINE_MATERIALS` admitting a `Material`."""
+"""Return `(header, Julia type, description, unit)` of every optional column of `block`,
+those of `INLINE_MATERIALS` admitting a `Material`."""
 function optional_columns(block, spec)
     fields = Tuple{String, String, String, String}[]
     for (name, column) in get(spec, "optionalColumns", ())
@@ -155,7 +155,7 @@ function optional_columns(block, spec)
     return fields
 end
 
-"""`field` of `block`, admitting the `Material` itself where it is one of
+"""Return `field` of `block`, admitting the `Material` itself where it is one of
 `INLINE_MATERIALS`."""
 function inline_material(block, field)
     name, type, description, unit = field
@@ -165,7 +165,7 @@ function inline_material(block, field)
     return (name, "Union{Nothing, NameRef, Material}", description, unit)
 end
 
-"""Source of the named tuple of `entries`, each `name => value`."""
+"""Return the source of the named tuple of `entries`, each `name => value`."""
 function named_tuple_source(entries)
     sources = ["$name = $(repr(value))" for (name, value) in entries]
     isempty(sources) && return "(;)"
@@ -173,20 +173,21 @@ function named_tuple_source(entries)
     return "($(join(sources, ", ")))"
 end
 
-"""Source of the named tuple of the unit of each optional column of a block's `spec`."""
+"""Return the source of the named tuple of the unit of each optional column of a block's
+`spec`."""
 optional_units_source(block, spec) =
     named_tuple_source(name => unit
                        for (name, _, _, unit) in optional_columns(block, spec))
 
-"""Source of the named tuple of the default of each optional column of a block's `spec`
-that has one."""
+"""Return the source of the named tuple of the default of each optional column of a block's
+`spec` that has one."""
 function optional_defaults_source(spec)
     return named_tuple_source(name => column["value"]["default"]
                               for (name, column) in get(spec, "optionalColumns", ())
                               if haskey(column["value"], "default"))
 end
 
-"""Source of the row type `name` holding `fields` and the model of the row."""
+"""Return the source of the row type `name` holding `fields` and the model of the row."""
 function row_source(name, description, fields)
     fields = [fields;
               ("model", "M", "the model the `model` column names, else `NoModel`", "-")]
@@ -196,25 +197,35 @@ function row_source(name, description, fields)
            "mutable struct $name{M <: AbstractModel} <: Component\n$body\nend\n"
 end
 
-"""Source of the struct holding one row of `block`."""
+"""Return the sentence saying a `name` is a row of `rows`, continued by `verb` and the
+schema's `description` where that is not empty."""
+function row_description(name, rows, verb, description)
+    opening = "A `$name` is a row of $rows"
+    isempty(description) && return "$opening."
+    return "$opening, $verb $(lowercasefirst(description))"
+end
+
+"""Return the source of the struct holding one row of `block`."""
 function component_source(block, spec)
-    description = "A row of the `$block` block. " * get(spec, "description", "")
-    return row_source(type_name(block), description,
+    name = type_name(block)
+    description = row_description(name, "the `$block` block", "which holds",
+                                  get(spec, "description", ""))
+    return row_source(name, description,
                       [columns(block, spec); optional_columns(block, spec)])
 end
 
-"""A system schema `description` without the unit it ends on in brackets, and that unit,
-else `-`."""
+"""Return a system schema `description` without the unit it ends on in brackets, and that
+unit, else `-`."""
 function described_unit(description)
     found = match(r"^(.*?)\s*\[([^\]]+)\]\.?\s*$"s, description)
     isnothing(found) && return description, "-"
     return found[1] * ".", found[2]
 end
 
-"""`(field, Julia type, description, unit)` of each property of the system schema object
-`spec` named in `names`, its description that of the definition it refers to where it has
-none of its own: a `name` a `Symbol`, one `spec` does not require admitting `nothing`, and
-those of `INLINE_MATERIALS` of `block` admitting a `Material`."""
+"""Return `(field, Julia type, description, unit)` of each property of the system schema
+object `spec` named in `names`, its description that of the definition it refers to where it
+has none of its own: a `name` a `Symbol`, one `spec` does not require admitting `nothing`,
+and those of `INLINE_MATERIALS` of `block` admitting a `Material`."""
 function property_fields(block, spec, names, definitions)
     fields = Tuple{String, String, String, String}[]
     for name in names
@@ -229,18 +240,19 @@ function property_fields(block, spec, names, definitions)
     return fields
 end
 
-"""Source of `Material`, from the system schema's definition of a material."""
+"""Return the source of `Material`, from the system schema's definition of a material."""
 function material_source(definitions)
     material = definitions["material"]
-    description = "A material of a system document, a row of `materials`. " *
-                  material["description"]
+    description = row_description("Material",
+                                  "`materials`, the materials of a system document",
+                                  "and holds", material["description"])
     return row_source("Material", description,
                       property_fields("materials", material, material["required"],
                                       definitions))
 end
 
-"""`(field, Julia type, description, unit)` of each field of a system tether: its own, then
-those of its `structure`."""
+"""Return `(field, Julia type, description, unit)` of each field of a system tether: its
+own, then those of its `structure`."""
 function system_tether_fields(definitions)
     tether, structure = definitions["tether"], definitions["tether_structure"]
     own = filter(!=("structure"), tether["required"])
@@ -249,15 +261,17 @@ function system_tether_fields(definitions)
                             definitions)]
 end
 
-"""Source of `SystemTether`, from the system schema's definitions of a tether and of its
-`structure`."""
+"""Return the source of `SystemTether`, from the system schema's definitions of a tether and
+of its `structure`."""
 function system_tether_source(definitions)
-    description = "A tether of a system document, a row of `system_tethers`. " *
-                  definitions["tether_structure"]["description"]
+    description = row_description("SystemTether",
+                                  "`system_tethers`, the tethers of a system document",
+                                  "and holds",
+                                  definitions["tether_structure"]["description"])
     return row_source("SystemTether", description, system_tether_fields(definitions))
 end
 
-"""Source of the metadata type `name`, from a schema's `metadata` object."""
+"""Return the source of the metadata type `name`, from a schema's `metadata` object."""
 function metadata_source(name, description, spec)
     fields = [(field, JSON_TYPES[spec["properties"][field]["type"]],
                get(spec["properties"][field], "description", ""), "-")
@@ -266,8 +280,8 @@ function metadata_source(name, description, spec)
     return docstring(name, description, fields) * "mutable struct $name\n$body\nend\n"
 end
 
-"""Source of `SystemDefinition`, one vector of rows per list of its system and per table
-block, and of `SYSTEM_BLOCKS`, `BLOCKS`, `ALL_BLOCKS`, `UNITS`, `OPTIONAL_UNITS`,
+"""Return the source of `SystemDefinition`, one vector of rows per list of its system and
+per table block, and of `SYSTEM_BLOCKS`, `BLOCKS`, `ALL_BLOCKS`, `UNITS`, `OPTIONAL_UNITS`,
 `OPTIONAL_DEFAULTS` and `REQUIRED_BLOCKS`."""
 function system_source(schema, blocks, definitions)
     fields = [("metadata", "Metadata", "the structure document's metadata", "-"),
@@ -294,47 +308,52 @@ function system_source(schema, blocks, definitions)
     optional_defaults = join(("    $block = $(optional_defaults_source(spec)),\n"
                               for (block, spec) in blocks))
     required = join((":$block" for block in schema["required"]), ", ")
-    description = "A structure document and the system document it names: their " *
+    description = "Holds a structure document and the system document it names: their " *
                   "metadata, the system's materials and tethers, the rows of each table " *
                   "block, and what the schemas do not name."
     return docstring("SystemDefinition", description, fields) *
            "struct SystemDefinition\n$body\nend\n\n" *
-           "\"\"\"The row type of each list of the system a definition holds.\"\"\"\n" *
+           "\"\"\"Gives the row type of each list of the system a definition " *
+           "holds.\"\"\"\n" *
            "const SYSTEM_BLOCKS = " *
            "(materials = Material, system_tethers = SystemTether)\n\n" *
-           "\"\"\"The component type of each table block, in schema order.\"\"\"\n" *
+           "\"\"\"Gives the component type of each table block, in schema order.\"\"\"\n" *
            "const BLOCKS = (\n$table)\n\n" *
-           "\"\"\"The row type of each block of rows a definition holds.\"\"\"\n" *
+           "\"\"\"Gives the row type of each block of rows a definition holds.\"\"\"\n" *
            "const ALL_BLOCKS = merge(SYSTEM_BLOCKS, BLOCKS)\n\n" *
-           "\"\"\"The unit of each required column of each table block, in order.\"\"\"\n" *
+           "\"\"\"Gives the unit of each required column of each table block, " *
+           "in order.\"\"\"\n" *
            "const UNITS = (\n$units)\n\n" *
-           "\"\"\"The unit of each optional column of each block of rows, " *
+           "\"\"\"Gives the unit of each optional column of each block of rows, " *
            "by name.\"\"\"\n" *
            "const OPTIONAL_UNITS = (\n    materials = (;),\n" *
            "    system_tethers = $tether_units,\n$optional_units)\n\n" *
-           "\"\"\"The default of each optional column of each block of rows that has " *
-           "one, by name.\"\"\"\n" *
+           "\"\"\"Gives the default of each optional column of each block of rows " *
+           "that has one, by name.\"\"\"\n" *
            "const OPTIONAL_DEFAULTS = (\n    materials = (;),\n" *
            "    system_tethers = (;),\n$optional_defaults)\n\n" *
-           "\"\"\"The blocks a structure document must carry.\"\"\"\n" *
+           "\"\"\"Lists the blocks a structure document must carry.\"\"\"\n" *
            "const REQUIRED_BLOCKS = ($required)\n"
 end
 
-"""Source of `AWESIO_VERSION`, the awesIO version gen/awesio.toml records."""
+"""Return the source of `AWESIO_VERSION`, the awesIO version gen/awesio.toml records."""
 function version_source()
-    return "\"\"\"The awesIO version of the vendored schema.\"\"\"\n" *
+    return "\"\"\"Names the awesIO version of the vendored schema.\"\"\"\n" *
            "const AWESIO_VERSION = $(repr(AWESIO["awesIO_version"]))\n"
 end
 
-"""The source of `_structure.jl` for the structure `schema` and the `system_schema`."""
+"""Return the source of `_structure.jl` for the structure `schema` and the
+`system_schema`."""
 function structure_source(schema, system_schema)
     properties = schema["properties"]
     definitions = system_schema["definitions"]
     blocks = [(name, spec) for (name, spec) in properties if name != "metadata"]
     parts = [HEADER, version_source(),
-             metadata_source("Metadata", "The `metadata` block of a structure document.",
+             metadata_source("Metadata",
+                             "Holds the `metadata` block of a structure document.",
                              properties["metadata"]),
-             metadata_source("SystemMetadata", "The `metadata` block of a system document.",
+             metadata_source("SystemMetadata",
+                             "Holds the `metadata` block of a system document.",
                              system_schema["properties"]["metadata"]),
              material_source(definitions), system_tether_source(definitions),
              (component_source(block, spec) for (block, spec) in blocks)...,

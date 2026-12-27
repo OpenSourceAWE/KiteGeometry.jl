@@ -62,7 +62,7 @@ connectivity_sha
 
 ## Logs
 
-A KiteUtils log carries a system definition as JSON in its metadata under the key `topology`. Saving a log with the definition writes it there, and `KiteGeometry.definition` reads it back from the loaded log or from the string itself.
+A KiteUtils log carries a system definition as JSON in its metadata, its structure document under the key `topology` and its system document under the key `system`. Saving a log with the definition writes them there, and `KiteGeometry.definition` reads it back from the loaded log or from the two strings.
 
 ```@docs
 KiteGeometry.KiteUtils.save_log(::KiteGeometry.Logger, ::SystemDefinition)

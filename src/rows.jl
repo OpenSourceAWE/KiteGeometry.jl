@@ -4,10 +4,10 @@
 """
     Rows{T} <: AbstractVector{T}
 
-Elements named by a `Symbol` that cannot change in place, indexed by position or by name:
-`system.points[3]`, `system.points[:kite]` and `system.points["kite"]` are rows of
-`points`. `Rows(elements)` holds a copy of `elements`; it and every write refuse two rows
-of one name.
+Holds elements named by a `Symbol` that cannot change in place, indexed by position or by
+name: `system.points[3]`, `system.points[:kite]` and `system.points["kite"]` are rows of
+`points`. `Rows(elements)` holds a copy of `elements`; it and every write refuse two rows of
+one name.
 """
 struct Rows{T} <: AbstractVector{T}
     rows::Vector{T}
@@ -64,13 +64,13 @@ Base.empty!(rows::Rows) = (empty!(rows.rows); empty!(rows.indices); rows)
 """
     row_index(rows::Rows, name)
 
-The position of the row of `rows` named `name`, a `Symbol` or a string, refusing a name no
-row has.
+Return the position of the row of `rows` named `name`, a `Symbol` or a string, refusing a
+name no row has.
 """
 row_index(rows::Rows, name) = rows.indices[Symbol(name)]
 
-"""The position of each element of `rows` by its name, refusing a name of `block` used
-twice."""
+"""Return the position of each element of `rows` by its name, refusing a name of `block`
+used twice."""
 function name_indices(rows, block)
     indices = Dict{Symbol, Int}()
     for (index, row) in enumerate(rows)
@@ -81,14 +81,14 @@ function name_indices(rows, block)
     return indices
 end
 
-"""The name of `row`, refusing it where another row of `rows` holds it."""
+"""Return the name of `row`, refusing it where another row of `rows` holds it."""
 function new_name(rows::Rows{T}, row) where {T}
     name = row_name(row)
     haskey(rows.indices, name) && throw(duplicate_name(block_name(T), name))
     return name
 end
 
-"""`rows` with the rows at `positions` indexed by their names."""
+"""Return `rows` with the rows at `positions` indexed by their names."""
 function reindex!(rows::Rows, positions)
     for index in positions
         rows.indices[rows.rows[index].name] = index
@@ -96,7 +96,7 @@ function reindex!(rows::Rows, positions)
     return rows
 end
 
-"""The name of `row`, refusing one that is no `Symbol` or can change in place."""
+"""Return the name of `row`, refusing one that is no `Symbol` or can change in place."""
 function row_name(row)
     name = row.name
     name isa Symbol || throw(ArgumentError("a row is named by a Symbol, not $(repr(name))"))
@@ -105,8 +105,8 @@ function row_name(row)
     return name
 end
 
-"""The block a row of type `T` belongs to, else `T` itself."""
+"""Return the block a row of type `T` belongs to, else `T` itself."""
 block_name(::Type{T}) where {T} = something(findfirst(==(T), ALL_BLOCKS), T)
 
-"""The error for two rows of `block` named `name`."""
+"""Return the error for two rows of `block` named `name`."""
 duplicate_name(block, name) = ArgumentError("two $block are named $name")

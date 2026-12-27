@@ -21,9 +21,9 @@ substitute_variables(value, lookup) = value
 """
     resolve_variable!(resolved, raw, name, pending) -> value
 
-Value of variable `name`, substituting any variables it refers to first. Strings
-that are not variable names are returned unchanged; `pending` tracks the chain
-being resolved to report cycles.
+Return the value of variable `name`, substituting any variables it refers to first. Strings
+that are not variable names are returned unchanged; `pending` tracks the chain being
+resolved to report cycles.
 """
 function resolve_variable!(resolved::Dict{String, Any}, raw, name::String,
                            pending::Vector{String})
@@ -42,8 +42,8 @@ end
 """
     check_variable_names(data, variables)
 
-Error when a variable name is also used as a component `name`, since references
-to that component would resolve to the variable instead.
+Refuse a variable name that is also used as a component `name`, since references to that
+component would resolve to the variable instead.
 """
 function check_variable_names(data, variables::Dict{String, Any})
     for (key, table) in data
@@ -127,8 +127,8 @@ end
 """
     yaml_variables(data) -> Dict
 
-The variables of the `variables` block of `data`, each with the variables it refers to
-substituted; none where it has no such block.
+Return the variables of the `variables` block of `data`, each with the variables it refers
+to substituted; none where it has no such block.
 """
 function yaml_variables(data)
     raw = get(data, "variables", Dict())
@@ -175,9 +175,9 @@ end
 """
     parse_table(table) -> Vector{NamedTuple}
 
-The rows of a `headers`/`data` table, or of a `data` list of mappings, as named tuples.
-Rows starting with a `#` string are skipped, short rows padded with `nothing`, and long
-rows skipped with a warning.
+Return the rows of a `headers`/`data` table, or of a `data` list of mappings, as named
+tuples. Rows starting with a `#` string are skipped, short rows padded with `nothing`, and
+long rows skipped with a warning.
 """
 function parse_table(table)::Vector{NamedTuple}
     haskey(table, "data") || error("table is missing `data`")
@@ -228,56 +228,58 @@ end
 """
     yaml_unset(value) -> Bool
 
-Whether a cell is unset: `nothing`, or the `nothing` placeholder a written table
-uses to leave one row's cell empty in a column the other rows fill.
+Return whether a cell is unset: `nothing`, or the `nothing` placeholder a written table uses
+to leave one row's cell empty in a column the other rows fill.
 """
 yaml_unset(value) = isnothing(value) || value == "nothing"
 
-"""Optional row field, `nothing` when the column is absent or [`yaml_unset`](@ref)."""
+"""Return the optional field `field` of `row`, `nothing` when the column is absent or
+[`yaml_unset`](@ref)."""
 function yaml_field(row, field)
     hasfield(typeof(row), field) || return nothing
     value = getfield(row, field)
     return yaml_unset(value) ? nothing : value
 end
 
-"""Optional numeric field as a `Float64`."""
+"""Return the optional numeric field `field` of `row` as a `Float64`."""
 function yaml_float(row, field)
     value = yaml_field(row, field)
     return isnothing(value) ? nothing : Float64(value)
 end
 
-"""Optional 3-vector field."""
+"""Return the optional 3-vector field `field` of `row`."""
 function yaml_vec3(row, field)
     value = yaml_field(row, field)
     return isnothing(value) ? nothing : Vec3(value...)
 end
 
-"""Optional reference field: an index or a name, `nothing` where unset or 0."""
+"""Return the optional reference field `field` of `row`: an index or a name, `nothing` where
+unset or 0."""
 function yaml_ref(row, field)
     ref = yaml_to_ref(yaml_field(row, field))
     return ref == 0 ? nothing : ref
 end
 
-"""A reference cell as a `NameRef`, `nothing` where it is unset."""
+"""Return a reference cell as a `NameRef`, `nothing` where it is unset."""
 yaml_to_ref(value) = yaml_unset(value) ? nothing :
                      value isa Integer ? Int(value) : Symbol(value)
 
-"""Name of a row: its `name` field, else its one-based index `i`, which an `idx` field must
-repeat."""
+"""Return the name of a row: its `name` field, else its one-based index `i`, which an `idx`
+field must repeat."""
 function yaml_row_name(row, i)
     idx = yaml_field(row, :idx)
     isnothing(idx) || idx == i || error("row $i is numbered `idx` $idx")
     return Symbol(something(yaml_field(row, :name), i))
 end
 
-"""The dynamics types of SymbolicAWEModels."""
+"""Lists the dynamics types of SymbolicAWEModels."""
 const DYNAMICS_TYPES = ("DYNAMIC", "STATIC", "BODY_STATIC", "KINEMATIC")
 
 """
     parse_dynamics_type(text)
 
-The dynamics type of SymbolicAWEModels that `text` names, upper case, refusing the removed
-`WING`.
+Return the dynamics type of SymbolicAWEModels that `text` names, upper case, refusing the
+removed `WING`.
 """
 function parse_dynamics_type(text)
     name = uppercase(String(text))
@@ -289,8 +291,9 @@ function parse_dynamics_type(text)
     return name
 end
 
-"""Reference points as a row writes them — one reference, a list averaged equally, or
-`[reference, weight]` pairs or `reference => weight` — as weights per reference."""
+"""Return the reference points as a row writes them — one reference, a list averaged
+equally, or `[reference, weight]` pairs or `reference => weight` — as weights per
+reference."""
 function yaml_ref_points(value)
     value isa AbstractVector || return [yaml_to_ref(value) => 1.0]
     isempty(value) && throw(ArgumentError("reference points $value name no point"))
@@ -308,9 +311,9 @@ end
 """
     read_rows(data, block, columns; key=String(block)) -> [(row, model)]
 
-The rows of the table `key` of `data`, none where it is absent or empty, each with the model
-of `block` it reads ([`authoring_model`](@ref)). Refuses a filled cell in a column that
-neither the loader, which reads `columns` and `idx`, nor that model reads.
+Return the rows of the table `key` of `data`, none where it is absent or empty, each with
+the model of `block` it reads ([`authoring_model`](@ref)). Refuses a filled cell in a column
+that neither the loader, which reads `columns` and `idx`, nor that model reads.
 """
 function read_rows(data, block, columns; key=String(block))
     table = get(data, key, nothing)
@@ -334,10 +337,10 @@ end
 """
     authoring_model(block, row, name=<its model cell>)
 
-The model of `row` of `block`: the one `name` names, by default its `model` cell, else,
-where `name` is `missing` as for a row with no `model` column, the block's default, built
-from the columns named after its fields; `NoModel` where that names no registered model.
-An absent column is an unset cell, refused for a field that cannot hold `nothing`.
+Return the model of `row` of `block`: the one `name` names, by default its `model` cell,
+else, where `name` is `missing` as for a row with no `model` column, the block's default,
+built from the columns named after its fields; `NoModel` where that names no registered
+model. An absent column is an unset cell, refused for a field that cannot hold `nothing`.
 """
 function authoring_model(block, row,
                          name=hasfield(typeof(row), :model) ? yaml_field(row, :model) :
@@ -352,8 +355,8 @@ end
 """
     resolve_material(label, set; diameter, unit_stiffness, density, youngs_modulus)
 
-`(diameter, stiffness, density)` of a segment from what its row gives, `NaN` for what it
-leaves out: `stiffness` is its Young's modulus [Pa], from `youngs_modulus` or from
+Return `(diameter, stiffness, density)` of a segment from what its row gives, `NaN` for what
+it leaves out: `stiffness` is its Young's modulus [Pa], from `youngs_modulus` or from
 `unit_stiffness` [N] over its cross-section, or the nonlinear law `unit_stiffness` gives,
 the name of one or a callable force law. `set`'s `d_tether` [mm], `rho_tether` and
 `e_tether` stand in for the rest.
@@ -376,10 +379,10 @@ function resolve_material(label, set::Settings; diameter=NaN, unit_stiffness=NaN
     return Float64(diameter), stiffness, Float64(density)
 end
 
-"""The columns [`material`](@ref) reads."""
+"""Lists the columns [`material`](@ref) reads."""
 const MATERIAL_COLUMNS = (:diameter_mm, :unit_stiffness, :density, :youngs_modulus)
 
-"""The material columns of a segment or tether row, `NaN` where a column is unset."""
+"""Return the material columns of a segment or tether row, `NaN` where a column is unset."""
 function material(row)
     diameter_mm = yaml_float(row, :diameter_mm)
     stiffness = yaml_field(row, :unit_stiffness)
@@ -390,8 +393,8 @@ function material(row)
              for field in MATERIAL_COLUMNS[3:end])...)
 end
 
-"""The constants C1…C19 of the Breukels (2011) correlations for an inflated tube, fitted for
-its radius in m and its pressure in bar."""
+"""Holds the constants C1…C19 of the Breukels (2011) correlations for an inflated tube,
+fitted for its radius in m and its pressure in bar."""
 const BREUKELS2011 = OrderedDict{String, Any}(
     "C1" => 6582.82, "C2" => -272.43, "C3" => 40852.38, "C4" => 14.31,
     "C5" => 271865251.42, "C6" => 215.93, "C7" => 14021.79, "C8" => -589.05,
@@ -402,9 +405,9 @@ const BREUKELS2011 = OrderedDict{String, Any}(
 """
     material!(materials, material::Material) -> Symbol
 
-The name of the row of `materials` with `material`'s law and parameters, else of a copy of
-`material` added to them under its name, or `name_2`, `name_3`, … where another row holds
-that name.
+Return the name of the row of `materials` with `material`'s law and parameters, else of a
+copy of `material` added to them under its name, or `name_2`, `name_3`, … where another row
+holds that name.
 """
 function material!(materials, material::Material)
     for row in materials
@@ -422,8 +425,8 @@ function material!(materials, material::Material)
     return name
 end
 
-"""The name of the first multi-variable among `variables` whose fields hold `parameters`,
-else `label`."""
+"""Return the name of the first multi-variable among `variables` whose fields hold
+`parameters`, else `label`."""
 function variable_name(variables, parameters, label)
     for name in sort!(collect(keys(variables)))
         fields = variables[name]
@@ -434,8 +437,8 @@ function variable_name(variables, parameters, label)
     return label
 end
 
-"""The material of a line of `density` [kg/m^3] and `stiffness`: a `linear` material of
-that Young's modulus [Pa] named `label`; the nonlinear law of that name; or the law
+"""Return the material of a line of `density` [kg/m^3] and `stiffness`: a `linear` material
+of that Young's modulus [Pa] named `label`; the nonlinear law of that name; or the law
 `unit_stiffness` holding that callable force law, named `label`."""
 function line_material(label, density, stiffness::Real)
     parameters = OrderedDict{String, Any}("density" => density,
@@ -452,7 +455,7 @@ function line_material(label, density, force_law)
     return Material(; name=Symbol(label), law="unit_stiffness", parameters)
 end
 
-"""`segment`, its `linear` material renamed after the first multi-variable among
+"""Return `segment`, its `linear` material renamed after the first multi-variable among
 `variables` that gives it ([`variable_name`](@ref))."""
 function name_after_variable!(segment, variables)
     material = segment.material
@@ -465,9 +468,9 @@ end
 """
     line_segment(name, points, set; rest_length=0.0, model, line...)
 
-A segment carrying `model` and its material, resolved from `line`
-([`resolve_material`](@ref)) and `set` and named after the segment unless it is a law's;
-a zero `rest_length` is set from the design pose when placed.
+Return a segment carrying `model` and its material, resolved from `line`
+([`resolve_material`](@ref)) and `set` and named after the segment unless it is a law's; a
+zero `rest_length` is set from the design pose when placed.
 """
 function line_segment(name, points, set; rest_length=0.0, model, line...)
     diameter, stiffness, density = resolve_material("segment $name", set; line...)
@@ -477,8 +480,8 @@ end
 
 # ==================== BLOCKS ==================== #
 
-"""The points of the `points` block, each with the wing and transform it names, a point
-riding a wing fixed in that wing's body."""
+"""Return the points of the `points` block, each with the wing and transform it names, a
+point riding a wing fixed in that wing's body."""
 function read_points(data)
     points = Point[]
     point_wings = Union{Nothing, NameRef}[]
@@ -510,7 +513,7 @@ function read_points(data)
     return points, point_wings, point_transforms
 end
 
-"""The segments of the `segments` block, their materials resolved against `set`."""
+"""Return the segments of the `segments` block, their materials resolved against `set`."""
 function read_segments(data, set)
     columns = (:name, :type, :point_i, :point_j, :l0, MATERIAL_COLUMNS...)
     return map(enumerate(read_rows(data, :segments, columns))) do (i, (row, model))
@@ -523,7 +526,7 @@ function read_segments(data, set)
     end
 end
 
-"""The pulleys of the `pulleys` block."""
+"""Return the pulleys of the `pulleys` block."""
 function read_pulleys(data)
     rows = read_rows(data, :pulleys, (:name, :segment_i, :segment_j))
     return Pulley[Pulley(; name=yaml_row_name(row, i),
@@ -535,9 +538,9 @@ end
 """
     read_wings(data) -> (wings, bodies, authored)
 
-The wings of the `wings` block, the body each rides, at its `pos_cad` and carrying its
-`extra_mass`, and the stations and transform each row names. What frames a wing's body is
-its model's ([`wing_spec`](@ref)).
+Return the wings of the `wings` block, the body each rides, at its `pos_cad` and carrying
+its `extra_mass`, and the stations and transform each row names. What frames a wing's body
+is its model's ([`wing_spec`](@ref)).
 """
 function read_wings(data)
     wings, bodies = Wing[], Body[]
@@ -557,8 +560,8 @@ function read_wings(data)
     return wings, bodies, authored
 end
 
-"""The spanwise stations of the `stations` block, each on the wing it names or the wing
-listing it among its `stations`."""
+"""Return the spanwise stations of the `stations` block, each on the wing it names or the
+wing listing it among its `stations`."""
 function read_stations(data, wings, authored)
     rows = read_rows(data, :spanwise_stations, (:name, :wing, :points, :point_idxs);
                      key="stations")
@@ -576,7 +579,7 @@ function read_stations(data, wings, authored)
     end
 end
 
-"""The canopy faces of the `canopy_faces` block, their wing and corners by name or
+"""Return the canopy faces of the `canopy_faces` block, their wing and corners by name or
 index."""
 function read_canopy_faces(data)
     rows = read_rows(data, :canopy_faces, (:name, :wing, :points))
@@ -585,7 +588,8 @@ function read_canopy_faces(data)
                       for (i, (row, model)) in enumerate(rows)]
 end
 
-"""The `init_*` columns of a tether row, refusing the removed `init_unstretched_length`."""
+"""Return the `init_*` columns of a tether row, refusing the removed
+`init_unstretched_length`."""
 function read_tether_init(row, name)
     isnothing(yaml_field(row, :init_unstretched_length)) || error(
         "tether $name: init_unstretched_length was removed; the rest length is derived " *
@@ -598,8 +602,8 @@ end
 """
     read_tethers!(points, segments, point_transforms, data, set)
 
-The tethers of the `tethers` block, with the `init_*` columns they start at. A tether row
-naming its `segment_idxs` runs over those segments, with the ends it names; one naming
+Return the tethers of the `tethers` block, with the `init_*` columns they start at. A tether
+row naming its `segment_idxs` runs over those segments, with the ends it names; one naming
 `n_segments` adds that many segments and the points between them, on the straight line
 between its ends, to `points` and `segments`, its material resolved against `set`, each
 carrying the segments' default model read from the row's columns.
@@ -634,12 +638,12 @@ end
     expand_tether!(points, segments, point_transforms, name, start_point, end_point, n, set;
                    init=(;), model, segment_model, line...)
 
-The tether `name` of `n` segments from `start_point` to `end_point`, its `n - 1` inner
-points `<name>_point_<i>` added to `points` on the straight line between them, in the
-transform of whichever end has one per `point_transforms`, the transform of each of
-`points` or `nothing`, and its segments `<name>_seg_<i>` to `segments`; the tether carries
-`model` and the `init_*` columns `init` names, and each segment `segment_model`. Together
-the segments are its `init_stretched_length` [m] long, else the distance between the ends.
+Return the tether `name` of `n` segments from `start_point` to `end_point`, its `n - 1`
+inner points `<name>_point_<i>` added to `points` on the straight line between them, in the
+transform of whichever end has one per `point_transforms`, the transform of each of `points`
+or `nothing`, and its segments `<name>_seg_<i>` to `segments`; the tether carries `model`
+and the `init_*` columns `init` names, and each segment `segment_model`. Together the
+segments are its `init_stretched_length` [m] long, else the distance between the ends.
 `line` is what [`resolve_material`](@ref) takes with `set`, the stiffness a number, a law's
 name or a callable force law, from which each segment carries its material.
 """
@@ -672,7 +676,8 @@ function expand_tether!(points, segments, point_transforms, name, start_point, e
     return Tether(; name, start_point, end_point, segments=segment_names, init..., model)
 end
 
-"""The winches of the `winches` block, their gear ratio and drum radius as authored."""
+"""Return the winches of the `winches` block, their gear ratio and drum radius as
+authored."""
 function read_winches(data)
     columns = (:name, :tether_idxs, :winch_point, :gear_ratio, :drum_radius)
     rows = read_rows(data, :winches, columns)
@@ -683,15 +688,16 @@ function read_winches(data)
                  for (i, (row, model)) in enumerate(rows)]
 end
 
-"""The angle a transform row `name` gives in degrees in `field`, in radians: `default`
-where it is unset, refusing an unset one without."""
+"""Return the angle a transform row `name` gives in degrees in `field`, in radians:
+`default` where it is unset, refusing an unset one without."""
 function yaml_radians(row, field, name; default=nothing)
     degrees = something(yaml_float(row, field), default, Some(nothing))
     isnothing(degrees) && error("transform $name needs its $field")
     return deg2rad(degrees)
 end
 
-"""The rows of the `transforms` block, their angles read in degrees, references by name."""
+"""Return the rows of the `transforms` block, their angles read in degrees, references by
+name."""
 function read_transforms(data)
     columns = (:name, :elevation, :azimuth, :heading, :elevation_vel, :azimuth_vel,
                :turn_rate, :base_pos, :base_point_idx, :base_transform_idx, :wing_idx,
@@ -711,8 +717,8 @@ function read_transforms(data)
     end
 end
 
-"""The plain bodies of the `bodies` block, each at the centre of its own mass, and the
-transform each names."""
+"""Return the plain bodies of the `bodies` block, each at the centre of its own mass, and
+the transform each names."""
 function read_bodies(data)
     bodies = Body[]
     transforms = Union{Nothing, NameRef}[]
@@ -748,15 +754,15 @@ end
 """
     tube_law_parameters(law) -> OrderedDict{String, Any}
 
-A fresh copy of the parameters of a tube material's rigidity `law`: the constants C1…C19
-of the Breukels (2011) correlations, [`BREUKELS2011`](@ref), for `breukels2011`, none for
-another.
+Return a fresh copy of the parameters of a tube material's rigidity `law`: the constants
+C1…C19 of the Breukels (2011) correlations, [`BREUKELS2011`](@ref), for `breukels2011`, none
+for another.
 """
 tube_law_parameters(law) =
     String(law) == "breukels2011" ? copy(BREUKELS2011) : OrderedDict{String, Any}()
 
-"""The tubes of the `tubes` block, each made of the material named after its `law`, with
-that law's [`tube_law_parameters`](@ref)."""
+"""Return the tubes of the `tubes` block, each made of the material named after its `law`,
+with that law's [`tube_law_parameters`](@ref)."""
 function read_tubes(data)
     rows = read_rows(data, :tubes, (:name, :bodies, :diameter, :pressure, :law))
     return map(enumerate(rows)) do (i, (row, model))
@@ -774,12 +780,12 @@ end
 
 # ==================== LOAD ==================== #
 
-"""The blocks `load_authoring` reads."""
+"""Lists the blocks `load_authoring` reads."""
 const AUTHORING_BLOCKS = ("variables", "points", "segments", "pulleys", "tethers",
                           "winches", "stations", "wings", "canopy_faces", "transforms",
                           "bodies", "tubes")
 
-"""Whether the block `table` holds anything: any value but a table without rows."""
+"""Return whether the block `table` holds anything: any value but a table without rows."""
 function holds_rows(table)
     isnothing(table) && return false
     table isa AbstractDict && haskey(table, "headers") || return true
@@ -790,20 +796,19 @@ end
     load_authoring(path; set::Settings, name, ignore_l0=false) -> (system, transforms)
     load_authoring(authored::AbstractDict; set::Settings, name, ignore_l0=false)
 
-The `SystemDefinition` SymbolicAWEModels' authoring YAML at `path` describes, or the parsed
-authoring document `authored`, and its `Transform`s, as `Rows`. Its wings are completed
-([`complete_wings!`](@ref)) and it is placed: design positions moved by its tethers'
-stretched lengths and then by the transforms, each wing's KA frame the authored frame moved
-with its body. Each transform holds the points and
-bodies it moves: those naming it, a tether's inner points that of its ends, and a wing's
-body its wing's, else the first transform.
-`set` gives the material a segment's row leaves out; each tether's design joins the
-system's tethers ([`system_tether`](@ref)); a winch's gear ratio and drum radius
-are what its row authors, else `nothing`. Each distinct line material is named after the
-multi-variable giving it, else after its first segment.
-`name` is the metadata name, the file's by default for a path; `ignore_l0` makes every rest
-length the placed length. Each non-empty block it does not read is kept as an extra block;
-one named after a block of the structure document, or holding a single value, is refused.
+Return the `SystemDefinition` SymbolicAWEModels' authoring YAML at `path` describes, or the
+parsed authoring document `authored`, and its `Transform`s, as `Rows`. Its wings are
+completed ([`complete_wings!`](@ref)) and it is placed: design positions moved by its
+tethers' stretched lengths and then by the transforms, each wing's KA frame the authored
+frame moved with its body. Each transform holds the points and bodies it moves: those naming
+it, a tether's inner points that of its ends, and a wing's body its wing's, else the first
+transform. `set` gives the material a segment's row leaves out; each tether's design joins
+the system's tethers ([`system_tether`](@ref)); a winch's gear ratio and drum radius are
+what its row authors, else `nothing`. Each distinct line material is named after the
+multi-variable giving it, else after its first segment. `name` is the metadata name, the
+file's by default for a path; `ignore_l0` makes every rest length the placed length. Each
+non-empty block it does not read is kept as an extra block; one named after a block of the
+structure document, or holding a single value, is refused.
 """
 function load_authoring(path::AbstractString; set::Settings,
                         name=first(splitext(basename(path))), ignore_l0=false)
@@ -863,9 +868,9 @@ end
 """
     system_tether(system::SystemDefinition, tether::Tether)
 
-The system's design of `tether` of `system`: a non-conductive tether joining its two end
-points, as long as its segments' rest lengths add up to, of the diameter and material its
-segments share, left unset where they differ.
+Return the system's design of `tether` of `system`: a non-conductive tether joining its two
+end points, as long as its segments' rest lengths add up to, of the diameter and material
+its segments share, left unset where they differ.
 """
 function system_tether(system::SystemDefinition, tether::Tether)
     segments = [system.segments[index] for index in tether.segments]
@@ -884,10 +889,10 @@ end
 """
     resolve_transforms(authored, draft, point_transforms, body_transforms)
 
-The `Transform` of each authored transform row on `draft`, its references indices. Its
-members are the points and bodies whose transform in `point_transforms` and
-`body_transforms` names it. A transform naming a wing turns that wing's origin and heads
-its body; one naming a `rot_point` turns that point and heads its first member body.
+Return the `Transform` of each authored transform row on `draft`, its references indices.
+Its members are the points and bodies whose transform in `point_transforms` and
+`body_transforms` names it. A transform naming a wing turns that wing's origin and heads its
+body; one naming a `rot_point` turns that point and heads its first member body.
 """
 function resolve_transforms(authored, draft, point_transforms, body_transforms)
     names = name_indices(authored, :transforms)
@@ -910,19 +915,20 @@ function resolve_transforms(authored, draft, point_transforms, body_transforms)
     end
 end
 
-"""The point `ref` as reference points of weight one, `nothing` for `nothing`."""
+"""Return the point `ref` as reference points of weight one, `nothing` for `nothing`."""
 function optional_rot_point(ref, point_names)
     return isnothing(ref) ? nothing : [resolve_index(ref, point_names, :points) => 1.0]
 end
 
-"""The indices whose transform in `refs`, resolved into the indices `names`, is `i`."""
+"""Return the indices whose transform in `refs`, resolved into the indices `names`, is
+`i`."""
 function transform_members(refs, names, i)
     return [index for (index, ref) in enumerate(refs)
             if resolve_index(ref, names, :transforms) == i]
 end
 
-"""The index of the wing `ref` names for `point`, 0 for none, refusing one that does not
-exist."""
+"""Return the index of the wing `ref` names for `point`, 0 for none, refusing one that does
+not exist."""
 function point_wing_index(point, ref, wing_names)
     isnothing(ref) && return 0
     index = ref isa Int ? (ref in values(wing_names) ? ref : nothing) :
@@ -934,7 +940,7 @@ end
 """
     check_point_wings(draft, point_wings)
 
-Refuses a point of `draft` naming in `point_wings` a wing that does not exist
+Refuse a point of `draft` naming in `point_wings` a wing that does not exist
 ([`KiteGeometry.point_wing_index`](@ref)), and a station's point naming another wing than
 the station's, or none; a point a tether adds names none.
 """

@@ -4,10 +4,11 @@
 """
     KiteGeometry
 
-One system definition for airborne wind energy systems: the topology, the geometry and the
-material of a kite, a tether and a winch, in one type, `SystemDefinition`.
+KiteGeometry describes an airborne wind energy system in one type, `SystemDefinition`: which
+points, lines, tubes, wings and winches it has, how they connect, where they are and what
+they are made of.
 
-Its component types are generated from the awesIO structure schema by `src/build.jl`.
+`src/build.jl` generates its component types from the awesIO schemas.
 
 See the [documentation](https://OpenSourceAWE.github.io/KiteGeometry.jl/stable/)
 for more information.
@@ -44,15 +45,15 @@ public quaternion_to_rotation_matrix, rotation_matrix_to_quaternion, rotate_v_ar
 """
     NameRef
 
-A reference to another component: its name, as a `Symbol`, or its index into its block
-once a `SystemDefinition` has resolved it.
+Refers to another component by its name, a `Symbol`, or by its index into its block once a
+`SystemDefinition` has resolved it.
 """
 const NameRef = Union{Int, Symbol}
 
 """
     Component
 
-Supertype of the row types of the table blocks.
+`Component` is the supertype of the row types of the table blocks.
 """
 abstract type Component end
 

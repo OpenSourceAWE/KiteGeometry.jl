@@ -9,9 +9,8 @@ SPDX-License-Identifier: MIT
 KiteGeometry
 ```
 
-The [repository](https://github.com/OpenSourceAWE/KiteGeometry.jl) says what the
-definition is for and which packages are to share it.
+The [readme](https://github.com/OpenSourceAWE/KiteGeometry.jl#readme) explains what the package is good for and shows an example. The [System definition](structure.md) page describes every row, function and file format.
 
 ## License
 
-MIT.
+KiteGeometry is released under the [MIT license](https://github.com/OpenSourceAWE/KiteGeometry.jl/blob/main/LICENSE).

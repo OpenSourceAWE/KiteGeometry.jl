@@ -5,11 +5,11 @@
     WingSpec(; particle=false, origin=nothing, z_ref_points=nothing, y_ref_points=nothing,
              com=nothing, unit_inertia=nothing)
 
-What frames and weighs a wing's body: whether it is a particle wing, the reference points
-of its origin and the two pairs of its z and y axes, and the centre [m] and per-unit-mass
-inertia [m²] of its mesh in the world, each `nothing` where left out. Reference points are
-point indices: one, a list averaged equally, or `[index, weight]` pairs or
-`index => weight`. Refuses a particle wing without an origin.
+Says what frames and weighs a wing's body: whether it is a particle wing, the reference
+points of its origin and the two pairs of its z and y axes, and the centre [m] and
+per-unit-mass inertia [m²] of its mesh in the world, each `nothing` where left out.
+Reference points are point indices: one, a list averaged equally, or `[index, weight]` pairs
+or `index => weight`. Refuses a particle wing without an origin.
 """
 struct WingSpec
     particle::Bool
@@ -34,13 +34,14 @@ end
 """
     wing_spec(model) -> Union{WingSpec, Nothing}
 
-The [`WingSpec`](@ref) of a wing whose row carries `model`, with its reference columns as
-point indices ([`model_references`](@ref)). A tool's wing model adds a method; without
-one a wing has nothing to complete.
+Return the [`WingSpec`](@ref) of a wing whose row carries `model`, with its reference
+columns as point indices ([`model_references`](@ref)). A tool's wing model adds a method;
+without one a wing has nothing to complete.
 """
 wing_spec(::AbstractModel) = nothing
 
-"""The reference points `value` as point indices and weights, `nothing` for `nothing`."""
+"""Return the reference points `value` as point indices and weights, `nothing` for
+`nothing`."""
 function point_weights(value)
     isnothing(value) && return nothing
     weights = yaml_ref_points(value)
@@ -49,7 +50,7 @@ function point_weights(value)
     return RefPoints(weights)
 end
 
-"""The two reference points of the list `value`, `nothing` for `nothing`."""
+"""Return the two reference points of the list `value`, `nothing` for `nothing`."""
 function ref_point_pair(value)
     isnothing(value) && return nothing
     length(value) == 2 ||
@@ -57,16 +58,17 @@ function ref_point_pair(value)
     return Tuple(point_weights(refs) for refs in value)
 end
 
-"""The reference points of the origin of the body of wing `wing` of `system`, `nothing`
-where that origin is the centre of its mass or the wing has nothing to complete."""
+"""Return the reference points of the origin of the body of wing `wing` of `system`,
+`nothing` where that origin is the centre of its mass or the wing has nothing to
+complete."""
 function wing_origin(system, wing)
     spec = wing_spec(system.wings[wing].model)
     isnothing(spec) && return nothing
     return spec.particle || !isnothing(spec.frame) ? spec.origin : nothing
 end
 
-"""The frame points of wing `wing` of `system`: the points of its stations and the points
-fixed in its body."""
+"""Return the frame points of wing `wing` of `system`: the points of its stations and the
+points fixed in its body."""
 function frame_points(system, wing)
     body = system.wings[wing].body
     on_station = falses(length(system.points))
@@ -77,7 +79,7 @@ function frame_points(system, wing)
             if on_station[index] || !isnothing(body) && point.body == body]
 end
 
-"""The mass [kg] a point or body carries of its own."""
+"""Return the mass [kg] a point or body carries of its own."""
 own_mass(component) = something(component.extra_mass, 0.0)
 
 """
@@ -125,11 +127,11 @@ end
 """
     wing_mass_shares(system::SystemDefinition, wing, mass) -> Dict{Int, Float64}
 
-The mass [kg] each point of wing `wing` (an index) of `system` takes of a wing mass `mass`
-[kg]: an equal share for each of its frame points where the wing carries no mass of its
-own, none where it does or where its model gives no [`wing_spec`](@ref). A rigid wing
-carries its own where its body or a frame point does, a particle wing where any of its
-parts does ([`KiteGeometry.particle_wing_parts`](@ref)).
+Return the mass [kg] each point of wing `wing` (an index) of `system` takes of a wing mass
+`mass` [kg]: an equal share for each of its frame points where the wing carries no mass of
+its own, none where it does or where its model gives no [`wing_spec`](@ref). A rigid wing
+carries its own where its body or a frame point does, a particle wing where any of its parts
+does ([`KiteGeometry.particle_wing_parts`](@ref)).
 """
 function wing_mass_shares(system::SystemDefinition, wing, mass)
     no_shares = Dict{Int, Float64}()
@@ -158,9 +160,9 @@ end
 """
     particle_wing_parts(system, wing) -> (point_idxs, body_idxs)
 
-The parts that carry the mass of particle wing `wing` of `system`: its stations' points,
-else its frame points, and the bodies of no wing that tubes connect to a body, not a wing's,
-that those points ride or its stations' models name ([`model_references`](@ref)).
+Return the parts that carry the mass of particle wing `wing` of `system`: its stations'
+points, else its frame points, and the bodies of no wing that tubes connect to a body, not a
+wing's, that those points ride or its stations' models name ([`model_references`](@ref)).
 """
 function particle_wing_parts(system, wing)
     point_idxs = Set{Int}()
@@ -190,13 +192,13 @@ end
 """
     wing_body_pose(points, spec, members, masses, mass) -> (origin, R, com_offset, inertia)
 
-The design pose of the body of a wing `spec` describes, of own mass `mass` [kg] and with
-its frame points `members` weighing `masses` [kg]: its origin
-[m], its rotation into the world, the centre of its own mass in its frame [m], and its own
-inertia about that centre in its axes [kg*m²], `nothing` for none. A particle wing's body
-sits at its origin, framed by its reference points where it has them; a rigid wing's is
-framed by its reference points, else at the centre of its own mass
-([`KiteGeometry.wing_inertia`](@ref)) in the world's axes.
+Return the design pose of the body of a wing `spec` describes, of own mass `mass` [kg] and
+with its frame points `members` weighing `masses` [kg]: its origin [m], its rotation into
+the world, the centre of its own mass in its frame [m], and its own inertia about that
+centre in its axes [kg*m²], `nothing` for none. A particle wing's body sits at its origin,
+framed by its reference points where it has them; a rigid wing's is framed by its reference
+points, else at the centre of its own mass ([`KiteGeometry.wing_inertia`](@ref)) in the
+world's axes.
 """
 function wing_body_pose(points, spec, members, masses, mass)
     pos = [point.pos_ENU for point in points]
@@ -210,17 +212,17 @@ function wing_body_pose(points, spec, members, masses, mass)
     return origin, R, R' * (com - origin), own_inertia
 end
 
-"""The inertia [kg*m²] in the axes of a body turned by `R` of mass `mass` [kg] with
+"""Return the inertia [kg*m²] in the axes of a body turned by `R` of mass `mass` [kg] with
 per-unit-mass inertia `unit_inertia` [m²] in world axes."""
 body_inertia(R, mass, unit_inertia) = R' * (mass * unit_inertia) * R
 
 """
     wing_inertia(points, members, masses, spec) -> (com, inertia)
 
-Centre [m] and per-unit-mass inertia [m²] about it, in world axes, of a rigid wing's own
-mass: each the one its `spec` gives, else that of its frame points `members` as point
-masses `masses` [kg], the centre their centroid and `inertia` `nothing` where they weigh
-nothing.
+Return the centre [m] and per-unit-mass inertia [m²] about it, in world axes, of a rigid
+wing's own mass: each the one its `spec` gives, else that of its frame points `members` as
+point masses `masses` [kg], the centre their centroid and `inertia` `nothing` where they
+weigh nothing.
 """
 function wing_inertia(points, members, masses, spec)
     positions = [points[index].pos_ENU for index in members]

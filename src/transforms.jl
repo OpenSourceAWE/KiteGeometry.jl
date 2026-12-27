@@ -4,12 +4,12 @@
 """
     Transform
 
-The rigid motion that takes some of a system's points and bodies from the frame they are
-authored in to their pose in the world. It turns its object, the weighted `rot_point`
-else the position of `body`, to `elevation` and `azimuth` seen from its base, and about
-that radial until the frame of `body` has `heading`. The base is `base_pos`, where
-`base_point` is moved to, or the object `base_transform` turns. References are indices
-into the system's blocks and into the transforms.
+Describes the rigid motion that takes some of a system's points and bodies from the frame
+they are authored in to their pose in the world. It turns its object, the weighted
+`rot_point` else the position of `body`, to `elevation` and `azimuth` seen from its base,
+and about that radial until the frame of `body` has `heading`. The base is `base_pos`, where
+`base_point` is moved to, or the object `base_transform` turns. References are indices into
+the system's blocks and into the transforms.
 """
 mutable struct Transform
     "unique name of the transform"
@@ -49,9 +49,9 @@ block_name(::Type{Transform}) = :transforms
               base_transform=nothing, rot_point=nothing, body=nothing, elevation_vel=0.0,
               azimuth_vel=0.0, turn_rate=0.0, points=Int[], bodies=Int[])
 
-A transform from its fields, angles in radians. Refuses one turning neither a `rot_point`
-nor a `body`, one with both or neither of a `base_pos` and a `base_transform`, and a
-`base_pos` without its `base_point`.
+Build a transform from its fields, angles in radians. Refuses one turning neither a
+`rot_point` nor a `body`, one with both or neither of a `base_pos` and a `base_transform`,
+and a `base_pos` without its `base_point`.
 """
 function Transform(; name, elevation, azimuth, heading, base_pos=nothing,
                    base_point=nothing, base_transform=nothing, rot_point=nothing,
@@ -71,9 +71,9 @@ end
 """
     Pose
 
-Where the points and bodies of a system are: the position of each point [m], and a
-position [m] fixed in each body and the rotation of its frame into the world, indexed as
-the system's blocks. The transform functions move it in place.
+Holds where the points and bodies of a system are: the position of each point [m], and a
+position [m] fixed in each body and the rotation of its frame into the world, indexed as the
+system's blocks. The transform functions move it in place.
 """
 struct Pose{P <: AbstractVector, B <: AbstractVector, R <: AbstractVector}
     pos::P
@@ -86,15 +86,15 @@ Base.copy(pose::Pose) = Pose(copy(pose.pos), copy(pose.body_pos), copy(pose.body
 """
     copy(transform::Transform)
 
-A new transform of the same values, its `base_pos`, `rot_point`, `points` and `bodies` its
-own.
+Return a new transform of the same values, its `base_pos`, `rot_point`, `points` and
+`bodies` its own.
 """
 Base.copy(transform::Transform) = copy_fields(transform)
 
 """
     Positions(rows)
 
-The `pos_ENU` [m] of each of `rows` as a vector, read from and written to the row.
+Gives the `pos_ENU` [m] of each of `rows` as a vector, read from and written to the row.
 """
 struct Positions{R} <: AbstractVector{Vec3}
     rows::R
@@ -106,8 +106,8 @@ function Base.setindex!(positions::Positions, pos, index::Int)
     return positions
 end
 
-"""The rotation into the world of the frame of each of `rows`, read from and written to its
-`Q_KA2ENU`."""
+"""Gives the rotation into the world of the frame of each of `rows`, read from and written
+to its `Q_KA2ENU`."""
 struct Rotations{R} <: AbstractVector{Mat3}
     rows::R
 end
@@ -122,8 +122,8 @@ end
 """
     Pose(system::SystemDefinition)
 
-The pose `system` stands in, each body at the centre of its own mass, read from and written
-to its rows: moving the pose moves `system`, and `copy` takes a snapshot.
+Return the pose `system` stands in, each body at the centre of its own mass, read from and
+written to its rows: moving the pose moves `system`, and `copy` takes a snapshot.
 """
 Pose(system::SystemDefinition) =
     Pose(Positions(system.points), Positions(system.bodies), Rotations(system.bodies))
@@ -133,8 +133,8 @@ Pose(system::SystemDefinition) =
 """
     calc_R_t_to_w(pos)
 
-Rotation from the tangential frame at `pos` [m] into the world: z radial along `pos`, y
-azimuthal and level, x towards elevation, `y × z`. The zenith branch is chosen with
+Return the rotation from the tangential frame at `pos` [m] into the world: z radial along
+`pos`, y azimuthal and level, x towards elevation, `y × z`. The zenith branch is chosen with
 `ifelse`, so `pos` may hold symbolic numbers.
 """
 function calc_R_t_to_w(pos)
@@ -148,9 +148,9 @@ end
 """
     calc_heading(R_b_to_w, pos)
 
-Heading [rad] of the frame `R_b_to_w` at `pos` [m] from the base: the angle of its x axis
-in the tangential plane, from the elevation direction towards the azimuthal one; zero
-with the nose towards the base.
+Return the heading [rad] of the frame `R_b_to_w` at `pos` [m] from the base: the angle of
+its x axis in the tangential plane, from the elevation direction towards the azimuthal one;
+zero with the nose towards the base.
 """
 function calc_heading(R_b_to_w, pos)
     e_x_t = calc_R_t_to_w(pos)' * R_b_to_w[:, 1]
@@ -160,8 +160,8 @@ end
 """
     radial_direction(transform)
 
-Unit vector in the world from a transform's base towards where its `elevation` and
-`azimuth` put the turned object: `(cos el cos az, cos el sin az, sin el)`.
+Return the unit vector in the world from a transform's base towards where its `elevation`
+and `azimuth` put the turned object: `(cos el cos az, cos el sin az, sin el)`.
 """
 function radial_direction(transform)
     (; elevation, azimuth) = transform
@@ -172,9 +172,9 @@ end
 """
     spherical_spin(transform)
 
-Angular velocity [rad/s] in the world of the rigid rotation about a transform's base its
-`elevation_vel`, `azimuth_vel` and `turn_rate` describe, about the tangential `-y`, the
-world's `z` and [`radial_direction`](@ref).
+Return the angular velocity [rad/s] in the world of the rigid rotation about a transform's
+base its `elevation_vel`, `azimuth_vel` and `turn_rate` describe, about the tangential `-y`,
+the world's `z` and [`radial_direction`](@ref).
 """
 function spherical_spin(transform)
     (; azimuth, elevation_vel, azimuth_vel, turn_rate) = transform
@@ -184,14 +184,14 @@ end
 
 # ==================== POSES ==================== #
 
-"""Position [m] in `pose` of what `transform` turns."""
+"""Return the position [m] in `pose` of what `transform` turns."""
 function turned_position(pose, transform)
     isnothing(transform.rot_point) && return pose.body_pos[transform.body]
     return ref_position(pose.pos, transform.rot_point)
 end
 
-"""Position [m] in `pose` of the base of `transform`, one of `transforms`: its base
-point, or what its base transform turns."""
+"""Return the position [m] in `pose` of the base of `transform`, one of `transforms`: its
+base point, or what its base transform turns."""
 function base_position(pose, transforms, transform)
     isnothing(transform.base_transform) && return pose.pos[transform.base_point]
     return turned_position(pose, transforms[transform.base_transform])
@@ -207,10 +207,10 @@ end
 """
     turn_rotation(pose, transforms, transform) -> Mat3
 
-Rotation [`turn!`](@ref) gives the members of `transform`, one of `transforms`, in `pose`:
-the smallest one putting what it turns on its [`radial_direction`](@ref) from its base,
-then about that radial until its `body` has its `heading`. Refuses a turned object at the
-base, and warns at the zenith or nadir, where azimuth and heading are undefined.
+Return the rotation [`turn!`](@ref) gives the members of `transform`, one of `transforms`,
+in `pose`: the smallest one putting what it turns on its [`radial_direction`](@ref) from its
+base, then about that radial until its `body` has its `heading`. Refuses a turned object at
+the base, and warns at the zenith or nadir, where azimuth and heading are undefined.
 """
 function turn_rotation(pose, transforms, transform)
     base_pos = base_position(pose, transforms, transform)
@@ -299,10 +299,10 @@ end
 """
     transform_velocities(pose::Pose, transforms) -> (point_vel, body_vel, body_spin)
 
-The velocity [m/s] of each point and body position, and the angular velocity [rad/s] of
-each body in the world, of the rigid rotation about its base ([`spherical_spin`](@ref))
-each of `transforms` gives its members in `pose`; zero for what none moves. The members of
-a chained transform get its own rotation alone, not its base's.
+Return the velocity [m/s] of each point and body position, and the angular velocity [rad/s]
+of each body in the world, of the rigid rotation about its base ([`spherical_spin`](@ref))
+each of `transforms` gives its members in `pose`; zero for what none moves. The members of a
+chained transform get its own rotation alone, not its base's.
 """
 function transform_velocities(pose::Pose, transforms)
     point_vel = fill(zero(Vec3), length(pose.pos))
