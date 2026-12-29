@@ -7,6 +7,12 @@ SPDX-License-Identifier: MIT
 
 <!-- A change is recorded in changelog.d/, one file per pull request; a release folds them into a dated section here. -->
 
+## KiteGeometry v0.8.4 2026-12-28
+
+### Changed
+
+- Allow KiteUtils 0.15 next to 0.13 and 0.14. The heading of a transform keeps its sign: KiteGeometry computes it itself and does not use the heading of KiteUtils.
+
 ## KiteGeometry v0.8.3 2026-12-22
 
 ### Changed
