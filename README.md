@@ -21,7 +21,8 @@ This package is where that definition goes. Its component types are not written
 here: they are generated from the awesIO schema, so the two cannot drift apart.
 
 See the [documentation](https://OpenSourceAWE.github.io/KiteGeometry.jl/stable)
-for more information.
+for more information, and the [overview](docs/overview.md) for how the source code is
+organised.
 
 ## License
 

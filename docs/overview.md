@@ -18,21 +18,21 @@ flowchart TD
 
 ## Source files
 
-The include order in [src/KiteGeometry.jl](../src/KiteGeometry.jl) matters, because each file builds on the ones before it.
+The include order in [src/KiteGeometry.jl](../src/KiteGeometry.jl) matters only for what a file needs while it loads, such as a type named in a struct or a method signature. Function bodies also call functions from files included later. The [API page](src/structure.md) describes the behaviour in detail.
 
 | File | Role |
 |---|---|
 | [KiteGeometry.jl](../src/KiteGeometry.jl) | The module itself. It lists the exported and public names, and defines `NameRef` (a reference to another row, by name or by index) and the abstract type `Component`. |
 | [rows.jl](../src/rows.jl) | `Rows`, the vector that holds a block's rows. It is indexed by position or by name, and refuses two rows with the same name. |
-| [models.jl](../src/models.jl) | A plug-in registry that lets tools attach extra columns to a block's rows. Each component with a model is a `T{M}`, where `M <: AbstractModel` comes from the row's `model` column, or else from the block's default model (`NoModel` if none is registered). `register_model!` adds models. `getproperty` and `setproperty!` are overloaded so model fields read and write like ordinary fields. |
+| [models.jl](../src/models.jl) | The registry through which a tool attaches [models](src/structure.md#models), its own extra columns, to a block's rows. |
 | [_structure.jl](../src/_structure.jl) | **Generated, do not edit.** It holds one struct per schema block (`Material`, `Point`, `Segment`, `SpanwiseStation`, `Pulley`, `Tether`, `Winch`, `Wing`, `CanopyFace`, `Body`, `Tube`), plus `Metadata`, `SystemDefinition` and the tables of blocks, units and defaults. Units are written into the docstrings. |
 | [build.jl](../src/build.jl) | The generator for `_structure.jl`. It is a script, not part of the module. It reads the vendored schema [src/awesio/structure_schema.yml](../src/awesio/structure_schema.yml) and the pinned awesIO commit recorded in [gen/awesio.toml](../gen/awesio.toml). Run it with `julia --project src/build.jl`. |
-| [components.jl](../src/components.jl) | Keyword constructors `T(; kwargs...)` for all components, with per-type `defaults` (for example `fixed=false` for a point). `to_field` converts document values (strings, nested vectors) into field types (names, static vectors and matrices). |
-| [document.jl](../src/document.jl) | Converts between a `SystemDefinition` and a document. `SystemDefinition(dict; strict)` resolves name references to indices and checks the awesIO version. `structure_document` goes the other way. On top of these sit `load_structure`, `from_yaml`/`to_yaml` and `from_json`/`to_json`, plus `save_log` and `definition`, which store a definition with a KiteUtils log and read it back. `connectivity_sha` is a hash of the connectivity that catches state replayed against a structure with different indexing. Blocks the schema doesn't name are kept in `extras`. |
-| [placement.jl](../src/placement.jl) | `place!` puts a definition where its transforms say. It moves rigid bodies with their attached points, and sets segment rest lengths and the initial stretch of tethers and pulleys. The file also contains the wing-frame fit and the quaternion and rotation helpers. |
-| [transforms.jl](../src/transforms.jl) | `Transform`, the elevation, azimuth and heading that place a group of points and bodies, and `Pose`, the positions and rotations it acts on. `place_transforms!` applies the transforms, `reposition!` moves a placed system to new angles, and `transform_velocities` gives the matching velocities. |
-| [wings.jl](../src/wings.jl) | `complete_wings!` works out what a wing's row leaves open, such as its frame, mass and inertia. A tool describes its own wing models to it by adding a `wing_spec` method. |
-| [authoring.jl](../src/authoring.jl) | `load_authoring` reads SymbolicAWEModels' **authoring** YAML dialect: points given as `pos_cad`, tethers given by segment count and length, `variables` and multi-variables, and `transforms`. It fills in a missing tether material from KiteUtils `Settings`, completes the wings and places the system, and returns the definition together with its transforms. It refuses cells that nothing reads. |
+| [components.jl](../src/components.jl) | What all row types share: keyword constructors with their defaults, conversion of document values into field types, copying, equality and hashing. It also defines `pos_KA`. |
+| [document.jl](../src/document.jl) | Reads and writes a `SystemDefinition` as an awesIO document, in [YAML or JSON](src/structure.md#yaml-and-json) or inside a [KiteUtils log](src/structure.md#logs), and resolves the names rows refer to each other by. |
+| [placement.jl](../src/placement.jl) | [`place!`](src/structure.md#placing), which puts a definition where its transforms and tethers say, with the wing-frame and rotation helpers it needs. |
+| [transforms.jl](../src/transforms.jl) | [`Transform` and `Pose`](src/structure.md#transforms), and the functions that turn a system to an elevation, azimuth and heading. |
+| [wings.jl](../src/wings.jl) | [`complete_wings!`](src/structure.md#placing), which gives each wing's body its pose and inertia. It does not add mass to a wing that carries none of its own: the tool applies the shares from `wing_mass_shares` itself. |
+| [authoring.jl](../src/authoring.jl) | [`load_authoring`](src/structure.md#symbolicawemodels-authoring-yaml), which reads SymbolicAWEModels' authoring YAML into a placed `SystemDefinition` and its transforms. |
 
 ## Tests and data
 
@@ -50,10 +50,15 @@ The include order in [src/KiteGeometry.jl](../src/KiteGeometry.jl) matters, beca
 
 ## Everything else
 
-- `docs/` is a Documenter site; [docs/src/structure.md](src/structure.md) is the API page.
-- `bin/` holds helper scripts for installing, starting Julia, releasing, REUSE licence linting and updating the default manifests.
-- The rest comes from a copier template: the CI workflows in `.github/`, the REUSE licence headers, and the `Manifest-v1.1x.toml.default` files.
+- `docs/src/` holds the pages of the Documenter site; [structure.md](src/structure.md) is the API page. This overview is not part of the site: the README links to it.
+- `bin/` holds helper scripts for installing, starting Julia, releasing, REUSE licence linting and updating the tracked `Manifest-v*.toml.default` files.
+- `.github/` holds the CI workflows. The package started from the BestieTemplate copier template, whose answers are in `.copier-answers.yml`.
 
 ## Design principle
 
-The awesIO schema is the single source of truth: the component types are generated from it, so a schema change means updating `gen/awesio.toml` and the vendored schema, then re-running `build.jl`.
+The awesIO schema is the single source of truth: the component types are generated from it. A schema change takes these steps:
+
+1. Update `gen/awesio.toml`, the vendored schema and the two vendored example documents to the same awesIO commit.
+2. If the schema has a new kind of column, add its Julia type to `COLUMN_TYPES` in `src/build.jl`.
+3. Re-run `src/build.jl`.
+4. If a new column refers to other rows, add it to `REFERENCES` in `src/document.jl`, so that its names are resolved.
