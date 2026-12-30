@@ -103,7 +103,7 @@ registering its models calls this from its `__init__`.
 """
 function register_model!(block::Symbol, name::AbstractString, M::Type{<:AbstractModel},
                          units; default=false)
-    clashes = intersect(fieldnames(M), fieldnames(BLOCKS[block]))
+    clashes = intersect(fieldnames(M), fieldnames(ALL_BLOCKS[block]))
     isempty(clashes) ||
         throw(ArgumentError("$M shadows the $block fields $(join(clashes, ", "))"))
     length(units) == length(model_columns(M)) ||

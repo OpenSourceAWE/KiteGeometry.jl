@@ -797,7 +797,8 @@ stretched lengths and then by the transforms, each wing's KA frame the authored 
 with its body. Each transform holds the points and
 bodies it moves: those naming it, a tether's inner points that of its ends, and a wing's
 body its wing's, else the first transform.
-`set` gives the material a segment's row leaves out; a winch's gear ratio and drum radius
+`set` gives the material a segment's row leaves out; each tether's design joins the
+system's tethers ([`system_tether`](@ref)); a winch's gear ratio and drum radius
 are what its row authors, else `nothing`. Each distinct line material is named after the
 multi-variable giving it, else after its first segment.
 `name` is the metadata name, the file's by default for a path; `ignore_l0` makes every rest
@@ -853,8 +854,31 @@ function load_authoring(authored::AbstractDict; set::Settings, name::AbstractStr
                                     body_transforms)
     complete_wings!(draft, set)
     place!(draft, transforms; ignore_l0)
+    foreach(tether -> push!(draft.system_tethers, system_tether(draft, tether)),
+            draft.tethers)
     draft.metadata.connectivity_sha = connectivity_sha(draft)
     return draft, Rows{Transform}(transforms)
+end
+
+"""
+    system_tether(system::SystemDefinition, tether::Tether)
+
+The system's design of `tether` of `system`: a non-conductive tether joining its two end
+points, as long as its segments' rest lengths add up to, of the diameter and material its
+segments share, left unset where they differ.
+"""
+function system_tether(system::SystemDefinition, tether::Tether)
+    segments = [system.segments[index] for index in tether.segments]
+    shared(field) = allequal(getfield.(segments, field)) ?
+                    getfield(first(segments), field) : nothing
+    joints = OrderedDict{String, Any}(
+        "upper_tether_joint" => OrderedDict{String, Any}(
+            "id" => String(system.points[tether.start_point].name)),
+        "lower_tether_joint" => OrderedDict{String, Any}(
+            "id" => String(system.points[tether.end_point].name)))
+    return SystemTether(; name=tether.name, type="non_conductive_tether", version=1.0,
+                        joints, length=sum(segment.rest_length for segment in segments),
+                        diameter=shared(:diameter), material=shared(:material))
 end
 
 """
