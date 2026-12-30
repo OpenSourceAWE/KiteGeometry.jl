@@ -4,27 +4,49 @@
 """The block each reference column of a table block refers into."""
 const REFERENCES = Dict(
     (:points, :body) => :bodies,
+    (:points, :tube) => :tubes,
     (:segments, :points) => :points,
-    (:stations, :wing) => :wings,
-    (:stations, :points) => :points,
+    (:segments, :material) => :materials,
+    (:spanwise_stations, :wing) => :wings,
+    (:spanwise_stations, :points) => :points,
     (:pulleys, :segments) => :segments,
     (:tethers, :start_point) => :points,
     (:tethers, :end_point) => :points,
     (:tethers, :segments) => :segments,
     (:winches, :tethers) => :tethers,
     (:winches, :winch_point) => :points,
+    (:wings, :canopy_material) => :materials,
+    (:wings, :body) => :bodies,
     (:canopy_faces, :wing) => :wings,
     (:canopy_faces, :points) => :points,
     (:tubes, :bodies) => :bodies,
+    (:tubes, :material) => :materials,
 )
 
 """
-    SystemDefinition(; metadata, points, segments, stations, pulleys, tethers, winches,
-                     wings, canopy_faces, bodies, tubes, extras)
+    Metadata(; name, n_points, description="", note="", awesIO_version=AWESIO_VERSION,
+             schema="structure_schema.yml", connectivity_sha="")
+
+Metadata from one keyword argument per field. An empty `connectivity_sha` stands for one not
+yet computed.
+"""
+function Metadata(; name, n_points, description="", note="", awesIO_version=AWESIO_VERSION,
+                  schema="structure_schema.yml", connectivity_sha="")
+    return Metadata(name, description, note, awesIO_version, schema, n_points,
+                    connectivity_sha)
+end
+
+"""
+    SystemDefinition(; metadata, materials, points, segments, spanwise_stations, pulleys,
+                     tethers, winches, wings, canopy_faces, bodies, tubes, extras)
 
 A system definition from its components, every reference resolved to the index of the
-component it names. Absent blocks are empty; `extras` holds the blocks the schema does not
-name. Refuses a `metadata.n_points` that is not the number of points.
+component it names, and each tether's unset ends those of its segment chain,
+[`tether_ends`](@ref). A `Material` a row gives in place of a name joins `materials`, as
+`name_2`, `name_3`, … where its name is taken, unless a row there has its law and
+parameters. Absent blocks are empty; `extras` holds the blocks the schema does not name.
+Refuses a `metadata.n_points` that is not the number of points, and a point
+riding a tube that is on a body or held in the world.
 """
 function SystemDefinition(; metadata::Metadata, extras=OrderedDict{String, Any}(),
                           components...)
@@ -33,47 +55,105 @@ function SystemDefinition(; metadata::Metadata, extras=OrderedDict{String, Any}(
     n_points = length(get(components, :points, ()))
     metadata.n_points == n_points ||
         throw(ArgumentError("metadata.n_points is $(metadata.n_points), not $n_points"))
-    blocks = NamedTuple{keys(BLOCKS)}(
+    blocks = collect_materials(NamedTuple{keys(BLOCKS)}(
         convert(Vector{BLOCKS[block]}, get(components, block, BLOCKS[block][]))
-        for block in keys(BLOCKS))
+        for block in keys(BLOCKS)))
+    for point in blocks.points
+        isnothing(point.tube) || isnothing(point.body) && !point.fixed ||
+            throw(ArgumentError("point $(point.name) rides a tube, so it is on no body " *
+                                "and not held in the world"))
+    end
     indices = NamedTuple{keys(BLOCKS)}(name_indices(blocks[block], block)
                                        for block in keys(BLOCKS))
     resolved = ([resolve(component, block, indices) for component in blocks[block]]
                 for block in keys(BLOCKS))
-    return SystemDefinition(metadata, resolved..., extras)
-end
-
-"""The index of each component of `rows` by its name, refusing a name used twice."""
-function name_indices(rows, block)
-    indices = Dict{String, Int}()
-    for (index, component) in enumerate(rows)
-        haskey(indices, component.name) &&
-            throw(ArgumentError("two $block are named $(component.name)"))
-        indices[component.name] = index
+    system = SystemDefinition(metadata, resolved..., extras)
+    for tether in system.tethers
+        tether.start_point, tether.end_point = tether_ends(system, tether)
     end
-    return indices
+    return system
 end
 
-"""`component` of `block` with every reference in it an index into `indices`' blocks."""
-function resolve(component::Component, block, indices)
+"""`blocks` with each `Material` a row gives in place of a name added to `materials`
+([`material!`](@ref)) and named instead."""
+function collect_materials(blocks)
+    materials = copy(blocks.materials)
+    named = map(rows -> [name_materials(row, materials) for row in rows], blocks)
+    return merge(named, (; materials))
+end
+
+"""`row` with each `Material` in it named among `materials` ([`material!`](@ref))."""
+function name_materials(row::T, materials) where {T <: Component}
+    values = [getfield(row, column) for column in fieldnames(T)]
+    any(value -> value isa Material, values) || return row
+    return T((value isa Material ? material!(materials, value) : value
+              for value in values)...)
+end
+
+"""
+    tether_ends(system::SystemDefinition, tether) -> (start_point, end_point)
+
+The two points `tether` of `system` runs between: its own `start_point` and `end_point`
+where set, else its first segment's first point and its last segment's second point.
+"""
+function tether_ends(system::SystemDefinition, tether)
+    (; segments) = system
+    return (@something(tether.start_point, segments[first(tether.segments)].points[1]),
+            @something(tether.end_point, segments[last(tether.segments)].points[2]))
+end
+
+"""`component` of `block` with every reference in it an index into `indices`' blocks,
+refusing one that does not resolve with the block, the row's name and the column."""
+function resolve(component::Component, block::Symbol, indices)
     T = typeof(component)
-    return T((resolve(getfield(component, field), get(REFERENCES, (block, field), nothing),
-                      indices) for field in fieldnames(T))...)
+    row = "$block row $(component.name)"
+    return T((resolve_column(getfield(component, column), get(REFERENCES, (block, column),
+                             nothing), indices, row, column)
+              for column in fieldnames(T))...)
 end
-resolve(value, ::Nothing, indices) = value
-resolve(::Nothing, target::Symbol, indices) = nothing
-function resolve(refs::Union{Tuple, Vector}, target::Symbol, indices)
-    return resolve.(refs, target, (indices,))
+
+"""The cell `column` of the row named `row` resolved against `reference`, its refusal
+naming `row` and `column`; a model's own columns name themselves."""
+function resolve_column(model::M, ::Nothing, indices, row,
+                        column) where {M <: AbstractModel}
+    references = model_references(M)
+    isempty(references) && return model
+    return Base.typename(M).wrapper(
+        (resolve_column(getfield(model, own), get(references, own, nothing), indices, row,
+                        own) for own in model_columns(M))...)
 end
-function resolve(name::String, target::Symbol, indices)
+function resolve_column(value, reference, indices, row, column)
+    try
+        return resolve(value, reference, indices)
+    catch err
+        err isa ArgumentError || rethrow()
+        throw(ArgumentError("$row, column $column: $(err.msg)"))
+    end
+end
+
+"""The model cell `value` with each name or index it holds through `reference` as the index
+of the row it names."""
+function resolve(value, reference, indices)
+    return map_references((ref, target) -> reference_index(ref, target, indices), value,
+                          reference)
+end
+"""The position in `indices` of the row of `target` the reference `ref` names, a name or a
+one-based index, refusing one no row answers to."""
+reference_index(name::AbstractString, target, indices) =
+    reference_index(Symbol(name), target, indices)
+function reference_index(name::Symbol, target, indices)
     haskey(indices[target], name) || throw(ArgumentError("no $target named $name"))
     return indices[target][name]
 end
-function resolve(index::Int, target::Symbol, indices)
+function reference_index(index::Int, target, indices)
     index in 1:length(indices[target]) ||
         throw(ArgumentError("no $target at index $index"))
     return index
 end
+
+"""`ref`, a name, a one-based index or a list of them, resolved into the row indices `names`
+of `block`; `nothing` for `nothing`."""
+resolve_index(ref, names, block) = resolve(ref, block, NamedTuple{(block,)}((names,)))
 
 """
     SystemDefinition(document::AbstractDict; strict=true)
@@ -152,15 +232,9 @@ end
 """The one-based row numbers each component of `block` refers to in `column`."""
 function row_numbers(system, block, column)
     target = REFERENCES[(block, column)]
-    rows = getfield(system, target)
-    return [row_number.(getfield(component, column), (rows,), target)
+    names = getfield(system, target).indices
+    return [resolve_index(getfield(component, column), names, target)
             for component in getfield(system, block)]
-end
-row_number(index::Int, rows, target) = index
-function row_number(name::String, rows, target)
-    index = findfirst(row -> row.name == name, rows)
-    isnothing(index) && throw(ArgumentError("no $target named $name"))
-    return index
 end
 
 """
@@ -200,6 +274,27 @@ The `SystemDefinition` in the JSON structure document a log carries under the ke
 definition(topology::AbstractString; strict=true) = from_json(topology; strict)
 
 """
+    definition(log::SysLog; strict=true)
+
+The `SystemDefinition` a log loaded by `load_log` carries under its metadata key
+`topology`.
+"""
+definition(log::SysLog; strict=true) = definition(log.metadata["topology"]; strict)
+
+"""
+    save_log(logger::Logger, system::SystemDefinition, name="sim_log", compress=true;
+             metadata=Dict{String, String}(), kwargs...)
+
+`save_log(logger, name, compress; metadata, kwargs...)` with `system` added to
+`metadata` as JSON under the key `topology`, which `KiteGeometry.definition` reads back.
+"""
+function KiteUtils.save_log(logger::Logger, system::SystemDefinition, name="sim_log",
+                            compress=true; metadata=Dict{String, String}(), kwargs...)
+    metadata = merge(metadata, Dict("topology" => to_json(system)))
+    return save_log(logger, name, compress; metadata, kwargs...)
+end
+
+"""
     to_yaml(system::SystemDefinition)
 
 `structure_document(system)` as YAML text.
@@ -213,16 +308,17 @@ to_yaml(system::SystemDefinition) = YAML.write(structure_document(system))
 """
 to_json(system::SystemDefinition) = JSON.json(structure_document(system); pretty=true)
 
-"""The names of the columns of `T` that the schema requires, in order."""
-required_columns(T) = filter(!=(:model), fieldnames(T))
+"""The names of the columns of `block` that the schema requires, in order."""
+required_columns(block) = fieldnames(BLOCKS[block])[eachindex(UNITS[block])]
 
-"""The components in the `headers`/`units`/`data` table of `block`, refusing a filled
-column they do not read unless `strict` is false, which warns."""
+"""The components in the `headers`/`units`/`data` table of `block`: the required columns
+leading, then optional and model columns by header. Refuses a filled column they do not read
+unless `strict` is false, which warns."""
 function read_table(block, table, strict)
     T = BLOCKS[block]
     headers = table["headers"]
     units = get(table, "units", nothing)
-    columns = required_columns(T)
+    columns = required_columns(block)
     n = length(columns)
     length(headers) >= n && Symbol.(headers[1:n]) == collect(columns) ||
         throw(ArgumentError("$block headers must open with $(join(columns, ", "))"))
@@ -234,6 +330,9 @@ function read_table(block, table, strict)
         length(row) == length(headers) || throw(ArgumentError(
             "a $block row has $(length(row)) of $(length(headers)) cells"))
     end
+    optional = optional_column_indices(block, headers, units)
+    open_columns = [index for index in (n + 1):length(headers)
+                    if !(index in values(optional))]
     model_column = findfirst(==("model"), headers)
     components = T[]
     unread = OrderedSet{String}()
@@ -242,8 +341,9 @@ function read_table(block, table, strict)
         model = row_model(block, name) do M, field, unit
             model_field(M, field, unit, headers, units, row)
         end
-        push!(components, T(; zip(columns, row[1:n])..., model))
-        union!(unread, unread_columns(headers[(n + 1):end], row[(n + 1):end], model))
+        push!(components, T(; zip(columns, row[1:n])...,
+                            (field => row[index] for (field, index) in optional)..., model))
+        union!(unread, unread_columns(headers[open_columns], row[open_columns], model))
     end
     isempty(unread) && return components
     message = "$block columns $(join(unread, ", ")) name no field of the schema or of a " *
@@ -253,21 +353,35 @@ function read_table(block, table, strict)
     return components
 end
 
+"""The index of each optional column of `block` among `headers`, refusing one whose unit
+is not the schema's."""
+function optional_column_indices(block, headers, units)
+    indices = Dict{Symbol, Int}()
+    for (field, unit) in pairs(OPTIONAL_UNITS[block])
+        index = findfirst(==(String(field)), headers)
+        isnothing(index) && continue
+        units[index] == unit ||
+            throw(ArgumentError("the $field column of $block must be in $unit"))
+        indices[field] = index
+    end
+    return indices
+end
+
 """The `headers` of the filled `cells` that `model` does not read."""
 function unread_columns(headers, cells, model)
-    read = model isa NoModel ? () : ("model", String.(fieldnames(typeof(model)))...)
+    read = model isa NoModel ? () : ("model", String.(model_columns(typeof(model)))...)
     return (header for (header, cell) in zip(headers, cells)
             if !isnothing(cell) && !(header in read))
 end
 
-"""The `field` of the model `M` in `row`, from the column of that name. Refuses a column
-that is absent or not in the registered `unit`."""
+"""The `field` of the model `M` in `row`, from the column of that name, unset where the
+column is absent. Refuses a column not in the registered `unit`."""
 function model_field(M, field, unit, headers, units, row)
     column = findfirst(==(String(field)), headers)
-    isnothing(column) && throw(ArgumentError("model $M needs a $field column"))
+    isnothing(column) && return model_value(M, field, nothing)
     units[column] == unit ||
         throw(ArgumentError("the $field column of model $M must be in $unit"))
-    return to_field(fieldtype(M, field), row[column])
+    return model_value(M, field, row[column])
 end
 
 """
@@ -275,8 +389,9 @@ end
 
 The awesIO structure document of `system`, as `SystemDefinition` reads it: references by
 name, model columns after the schema's, extra blocks after the schema's, empty optional
-blocks left out. Its `awesIO_version` is `AWESIO_VERSION` and its `connectivity_sha` that of
-`system`'s own tables, whatever `system.metadata` holds.
+blocks and optional columns no row sets off their default left out. Its `awesIO_version`
+is `AWESIO_VERSION` and its `connectivity_sha` that of `system`'s own tables, whatever
+`system.metadata` holds.
 """
 function structure_document(system::SystemDefinition)
     metadata = OrderedDict{String, Any}(String(field) => getfield(system.metadata, field)
@@ -292,15 +407,22 @@ function structure_document(system::SystemDefinition)
     return merge!(document, system.extras)
 end
 
-"""The `headers`/`units`/`data` table of the components `rows` of `block`: the schema's
-columns, then the `model` column and the columns of each row's model where a row has one."""
+"""The `headers`/`units`/`data` table of the components `rows` of `block`: the required
+columns and the optional columns a row sets off their default, then each column of a row's
+model that a row fills, after the `model` column unless every row reads the block's default
+model."""
 function write_table(system, block, rows)
-    columns = required_columns(BLOCKS[block])
+    filled = [field for field in keys(OPTIONAL_UNITS[block])
+              if any(row -> getfield(row, field) != optional_default(block, field), rows)]
+    columns = (required_columns(block)..., filled...)
     registrations = [model_registration(block, typeof(row.model)) for row in rows]
     model_units = OrderedDict{String, String}()
+    any(!isnothing, registrations) &&
+        !all(reads_default.(registrations, block)) && (model_units["model"] = "-")
     for model in unique(filter(!isnothing, registrations))
-        model_units["model"] = "-"
-        for (field, unit) in zip(fieldnames(model.type), model.units)
+        for (field, unit) in zip(model_columns(model.type), model.units)
+            any(row -> row.model isa model.type && !isnothing(getfield(row.model, field)),
+                rows) || continue
             get!(model_units, String(field), unit) == unit || throw(ArgumentError(
                 "two $block models give the column $field different units"))
         end
@@ -308,31 +430,66 @@ function write_table(system, block, rows)
     data = [Any[(document_value(getfield(row, column),
                                 get(REFERENCES, (block, column), nothing), system)
                  for column in columns)...,
-                (model_cell(row.model, registration, header)
+                (model_cell(row.model, registration, header, system)
                  for header in keys(model_units))...]
             for (row, registration) in zip(rows, registrations)]
+    headers = [String.(columns)..., keys(model_units)...]
+    for (row, cells) in zip(rows, data), (header, cell) in zip(headers, cells)
+        writable(cell) || throw(ArgumentError(
+            "$block row $(row.name), column $header: YAML and JSON cannot write " *
+            "$(repr(cell)) back"))
+    end
     return OrderedDict{String, Any}(
-        "headers" => [String.(columns)..., keys(model_units)...],
-        "units" => [UNITS[block]..., values(model_units)...],
+        "headers" => headers,
+        "units" => [UNITS[block]..., (OPTIONAL_UNITS[block][field] for field in filled)...,
+                    values(model_units)...],
         "data" => data)
 end
 
-"""The cell of `model`, registered as `registration`, in the model column `header`: the
-registered name for `model`, else the field of that name, `nothing` where it has none."""
-function model_cell(model, registration, header)
-    header == "model" && return isnothing(registration) ? nothing : registration.name
-    hasfield(typeof(model), Symbol(header)) || return nothing
-    return document_value(getfield(model, Symbol(header)), nothing, nothing)
+"""Whether a document cell holds only numbers, strings, `nothing` and vectors and tables of
+them, which YAML and JSON write and read back."""
+writable(::Union{Real, AbstractString, Nothing}) = true
+writable(cells::AbstractVector) = all(writable, cells)
+writable(table::AbstractDict) = all(writable, values(table))
+writable(value) = false
+
+"""Whether a row registered as `registration` reads the default model of `block`."""
+function reads_default(registration, block)
+    return !isnothing(registration) && registration.name == default_model(block)
 end
 
-"""`value` as a structure document writes it, a reference into `target` by name."""
-document_value(value, ::Nothing, system) = value
-document_value(value::DynamicsType, ::Nothing, system) = string(value)
-document_value(value::SVector, ::Nothing, system) = collect(value)
-document_value(value::SMatrix, ::Nothing, system) = [collect(row) for row in eachrow(value)]
-document_value(::Nothing, target::Symbol, system) = nothing
-document_value(index::Int, target::Symbol, system) = getfield(system, target)[index].name
-document_value(name::String, target::Symbol, system) = name
-function document_value(refs::Union{Tuple, Vector}, target::Symbol, system)
-    return [document_value(ref, target, system) for ref in refs]
+"""The cell of `model` of a row of `system`, registered as `registration`, in the model
+column `header`: the registered name for `model`, else the field of that name, `nothing`
+where it has none."""
+function model_cell(model, registration, header, system)
+    header == "model" && return isnothing(registration) ? nothing : registration.name
+    column = Symbol(header)
+    column in model_columns(typeof(model)) || return nothing
+    reference = get(model_references(typeof(model)), column, nothing)
+    return document_value(getfield(model, column), reference, system)
 end
+
+"""
+    document_cell(value)
+
+`value` as a cell of a structure document: a number, string or `nothing`, or a vector or
+table (an `AbstractDict` with string keys) of these, which the YAML and JSON writers write.
+A tool whose model column holds a value of its own type adds a method for that type; the
+model's constructor reads the cell back.
+"""
+document_cell(value) = value
+document_cell(name::Symbol) = String(name)
+document_cell(values::AbstractVector) = [document_cell(value) for value in Vector(values)]
+document_cell(values::Tuple) = document_cell(collect(values))
+document_cell(rows::StaticMatrix) = [collect(row) for row in eachrow(rows)]
+
+"""The model cell `value` as a structure document writes it, each reference it holds through
+`reference` by name."""
+function document_value(value, reference, system)
+    return document_cell(map_references(
+        (ref, target) -> reference_name(ref, target, system), value, reference))
+end
+
+"""The name of the row of `target` in `system` the reference `ref` names."""
+reference_name(index::Int, target, system) = getfield(system, target)[index].name
+reference_name(name, target, system) = name

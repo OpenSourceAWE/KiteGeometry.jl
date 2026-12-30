@@ -27,18 +27,24 @@ COLUMN_TYPES = Dict(
     "name_pair" => "NTuple{2, NameRef}",
     "name_list" => "Vector{NameRef}",
     "face_corners" => "Vector{NameRef}",
-    "vec3" => "SVector{3, Float64}",
-    "matrix3" => "SMatrix{3, 3, Float64, 9}",
-    "quaternion" => "SVector{4, Float64}",
+    "vec3" => "MVector{3, Float64}",
+    "matrix3" => "MMatrix{3, 3, Float64, 9}",
+    "quaternion" => "MVector{4, Float64}",
     "length" => "Float64",
-    "density" => "Float64",
     "non_negative" => "Float64",
-    "fraction" => "Float64",
-    "rigidity" => "Union{Float64, String}",
-    "model_name" => "String",
-    "dynamics_type" => "DynamicsType",
 )
-METADATA_TYPES = Dict("string" => "String", "integer" => "Int")
+JSON_TYPES = Dict("string" => "String", "integer" => "Int", "boolean" => "Bool",
+                  "object" => "OrderedDict{String, Any}")
+"""The required columns a row built in Julia may leave unset, each with what
+`SystemDefinition` fills it with."""
+DERIVED_COLUMNS = Dict(
+    ("tethers", "start_point") => "its first segment's first point",
+    ("tethers", "end_point") => "its last segment's second point",
+)
+"""The material columns a row built in Julia may give as the `Material` itself, which
+`SystemDefinition` adds to the `materials` block."""
+INLINE_MATERIALS = Set([("segments", "material"), ("wings", "canopy_material"),
+                        ("tubes", "material")])
 
 """Julia type name of the rows of `block`: `bodies` gives `Body`, `canopy_faces`
 `CanopyFace`."""
@@ -80,9 +86,10 @@ end
 """Definition name a `data` item refers to, from its `\$ref`."""
 definition(item) = last(split(item["\$ref"], "/"))
 
-"""Julia type of a `data` item: its definition's, or that or `nothing` for a `oneOf`
-of a definition and null."""
+"""Julia type of a `data` item: its JSON type's, its definition's, or that or `nothing`
+for a `oneOf` of a definition and null."""
 function column_type(item)
+    haskey(item, "type") && return JSON_TYPES[item["type"]]
     haskey(item, "oneOf") || return COLUMN_TYPES[definition(item)]
     options = item["oneOf"]
     references = filter(option -> haskey(option, "\$ref"), options)
@@ -91,7 +98,8 @@ function column_type(item)
     return "Union{Nothing, $(column_type(only(references)))}"
 end
 
-"""`(header, Julia type, description, unit)` of every required column of `block`."""
+"""`(header, Julia type, description, unit)` of every required column of `block`, those of
+`DERIVED_COLUMNS` admitting `nothing`."""
 function columns(block, spec)
     parts = filter(part -> haskey(part, "properties"), spec["allOf"])
     length(parts) == 1 || error("block $block has no single allOf entry with properties")
@@ -104,21 +112,77 @@ function columns(block, spec)
     fields = Tuple{String, String, String, String}[]
     for (header, unit, item) in zip(headers, units, items)
         name = header["const"]
-        type = name == "name" ? "String" : column_type(item)
-        push!(fields, (name, type, header["description"], unit["const"]))
+        type = name == "name" ? "Symbol" : column_type(item)
+        description = header["description"]
+        derived = get(DERIVED_COLUMNS, (block, name), nothing)
+        if !isnothing(derived)
+            type = "Union{Nothing, $type}"
+            description = rstrip(description, ['.', ' ', '\n']) *
+                          "; where unset, $derived."
+        end
+        push!(fields, (name, type, description, unit["const"]))
     end
     return fields
 end
 
+"""Julia type of the optional `column`: its value's, admitting `nothing` unless the value
+has a `default`."""
+function optional_type(column)
+    type = column_type(column["value"])
+    haskey(column["value"], "default") || startswith(type, "Union{Nothing, ") ||
+        return "Union{Nothing, $type}"
+    return type
+end
+
+"""`(header, Julia type, description, unit)` of every optional column of `block`, those of
+`INLINE_MATERIALS` admitting a `Material`."""
+function optional_columns(block, spec)
+    fields = Tuple{String, String, String, String}[]
+    for (name, column) in get(spec, "optionalColumns", ())
+        type = optional_type(column)
+        description = "Optional. " * column["description"]
+        if (block, name) in INLINE_MATERIALS
+            type = "Union{Nothing, NameRef, Material}"
+            description = rstrip(description, ['.', ' ', '\n']) *
+                          "; or the `Material` itself, which " *
+                          "`SystemDefinition` adds to `materials`."
+        end
+        push!(fields, (name, type, description, column["unit"]))
+    end
+    return fields
+end
+
+"""Source of the named tuple of `entries`, each `name => value`."""
+function named_tuple_source(entries)
+    sources = ["$name = $(repr(value))" for (name, value) in entries]
+    isempty(sources) && return "(;)"
+    length(sources) == 1 && return "($(only(sources)),)"
+    return "($(join(sources, ", ")))"
+end
+
+"""Source of the named tuple of the unit of each optional column of a block's `spec`."""
+optional_units_source(block, spec) =
+    named_tuple_source(name => unit
+                       for (name, _, _, unit) in optional_columns(block, spec))
+
+"""Source of the named tuple of the default of each optional column of a block's `spec`
+that has one."""
+function optional_defaults_source(spec)
+    return named_tuple_source(name => column["value"]["default"]
+                              for (name, column) in get(spec, "optionalColumns", ())
+                              if haskey(column["value"], "default"))
+end
+
 """Source of the struct holding one row of `block`."""
 function component_source(block, spec)
-    fields = columns(block, spec)
+    fields = [columns(block, spec); optional_columns(block, spec)]
     push!(fields, ("model", "M", "the model the `model` column names, else `NoModel`", "-"))
     name = type_name(block)
     description = "A row of the `$block` block. " * get(spec, "description", "")
-    body = join(("    $field::$type" for (field, type) in fields), "\n")
+    body = join(("    $(field == "name" ? "const " : "")$field::$type"
+                 for (field, type) in fields), "\n")
     return docstring("$name{M}", description, fields) *
-           "struct $name{M <: AbstractModel} <: Component\n$body\nend\n"
+           "mutable struct $name{M <: AbstractModel} <: Component\n$body\nend\n"
 end
 
 """Source of `Metadata`, from the schema's `metadata` object."""
@@ -126,27 +190,20 @@ function metadata_source(spec)
     fields = Tuple{String, String, String, String}[]
     for name in spec["required"]
         property = spec["properties"][name]
-        type = METADATA_TYPES[property["type"]]
+        type = JSON_TYPES[property["type"]]
         push!(fields, (name, type, get(property, "description", ""), "-"))
     end
     body = join(("    $field::$type" for (field, type) in fields), "\n")
     return docstring("Metadata", "The `metadata` block of a structure document.", fields) *
-           "struct Metadata\n$body\nend\n"
+           "mutable struct Metadata\n$body\nend\n"
 end
 
-"""Source of `DynamicsType`, from the schema's `dynamics_type` definition."""
-function enum_source(spec)
-    values = join(spec["enum"], " ")
-    return "\"\"\"\n    DynamicsType\n\n$(wrap(spec["description"]))\n\"\"\"\n" *
-           "@enum DynamicsType $values\n"
-end
-
-"""Source of `SystemDefinition`, one vector per table block, and of `BLOCKS` and
-`UNITS`."""
+"""Source of `SystemDefinition`, one vector per table block, and of `BLOCKS`, `UNITS`,
+`OPTIONAL_UNITS` and `OPTIONAL_DEFAULTS`."""
 function system_source(schema, blocks)
     fields = [("metadata", "Metadata", "the document's metadata", "-")]
     for (block, _) in blocks
-        push!(fields, (block, "Vector{$(type_name(block))}", "the rows of `$block`", "-"))
+        push!(fields, (block, "Rows{$(type_name(block))}", "the rows of `$block`", "-"))
     end
     push!(fields, ("extras", "OrderedDict{String, Any}",
            "blocks the schema does not name, in the order read", "-"))
@@ -154,8 +211,12 @@ function system_source(schema, blocks)
     table = join(("    $block = $(type_name(block)),\n" for (block, _) in blocks))
     units = join(("    $block = ($(join(repr.(last.(columns(block, spec))), ", "))),\n"
                   for (block, spec) in blocks))
+    optional_units = join(("    $block = $(optional_units_source(block, spec)),\n"
+                           for (block, spec) in blocks))
+    optional_defaults = join(("    $block = $(optional_defaults_source(spec)),\n"
+                              for (block, spec) in blocks))
     required = join((":$block" for block in schema["required"]), ", ")
-    description = "A structure document: its metadata, one vector per table block, and " *
+    description = "A structure document: its metadata, the rows of each table block, and " *
                   "the blocks the schema does not name."
     return docstring("SystemDefinition", description, fields) *
            "struct SystemDefinition\n$body\nend\n\n" *
@@ -163,6 +224,11 @@ function system_source(schema, blocks)
            "const BLOCKS = (\n$table)\n\n" *
            "\"\"\"The unit of each required column of each table block, in order.\"\"\"\n" *
            "const UNITS = (\n$units)\n\n" *
+           "\"\"\"The unit of each optional column of each table block, by name.\"\"\"\n" *
+           "const OPTIONAL_UNITS = (\n$optional_units)\n\n" *
+           "\"\"\"The default of each optional column of each table block that has " *
+           "one, by name.\"\"\"\n" *
+           "const OPTIONAL_DEFAULTS = (\n$optional_defaults)\n\n" *
            "\"\"\"The blocks a structure document must carry.\"\"\"\n" *
            "const REQUIRED_BLOCKS = ($required)\n"
 end
@@ -177,8 +243,7 @@ end
 function structure_source(schema)
     properties = schema["properties"]
     blocks = [(name, spec) for (name, spec) in properties if name != "metadata"]
-    parts = [HEADER, version_source(), enum_source(schema["definitions"]["dynamics_type"]),
-             metadata_source(properties["metadata"]),
+    parts = [HEADER, version_source(), metadata_source(properties["metadata"]),
              (component_source(block, spec) for (block, spec) in blocks)...,
              system_source(schema, blocks)]
     return join(parts, "\n")

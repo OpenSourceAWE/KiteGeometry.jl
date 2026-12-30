@@ -1,18 +1,43 @@
 # SPDX-FileCopyrightText: 2026 Bart van de Lint
 # SPDX-License-Identifier: MIT
 
-using KiteGeometry: BLOCKS, REFERENCES, NameRef, connectivity_sha
+using KiteGeometry: AWESIO_VERSION, BLOCKS, REFERENCES, NameRef, connectivity_sha
 using JSON
 using OrderedCollections: OrderedDict
-using StaticArrays: SVector
+using StaticArrays: MVector, SVector
 using YAML
 
-include("models.jl")
+include("helpers.jl")
+register_model!(:pulleys, "sam_pulley", SamPulley, ("-", "-"); default=true)
 
 struct TestBeam <: AbstractModel
     EA::Float64
     EI::Float64
 end
+
+"""A tube model with a column of names."""
+struct NamedBeam <: AbstractModel
+    neighbours::Vector{NameRef}
+end
+
+"""A tube model whose type parameter `A` none of its columns name."""
+struct TaggedBeam{A} <: AbstractModel
+    EA::Float64
+end
+TaggedBeam(EA) = TaggedBeam{:stiff}(EA)
+
+"""A damping law of the test's own, written as a table naming it."""
+struct LinearDamping
+    coefficient::Float64
+end
+KiteGeometry.document_cell(damping::LinearDamping) =
+    OrderedDict{String, Any}("law" => "linear", "coefficient" => damping.coefficient)
+
+"""A tube model whose column `damping` holds a `LinearDamping`, read from its table."""
+struct DampedBeam{D} <: AbstractModel
+    damping::D
+end
+DampedBeam(table::AbstractDict) = DampedBeam(LinearDamping(table["coefficient"]))
 
 struct StiffBeam <: AbstractModel
     EA::Float64
@@ -21,6 +46,15 @@ end
 struct ShadowingBeam <: AbstractModel
     diameter::Float64
 end
+
+"""A tube model with a field of its own beside its columns `EA` and `EI`."""
+mutable struct LinkedBeam <: AbstractModel
+    EA::Float64
+    EI::Float64
+    scratch::Vector{Float64}
+end
+LinkedBeam(EA, EI) = LinkedBeam(EA, EI, Float64[])
+KiteGeometry.model_columns(::Type{LinkedBeam}) = (:EA, :EI)
 
 const FIXTURE = joinpath(@__DIR__, "data", "v3_beam_structure.yml")
 const FIXTURES = (FIXTURE, joinpath(@__DIR__, "data", "v3_psm_structure.yml"))
@@ -50,13 +84,16 @@ function modelled_document()
     return document
 end
 
+"""The segment `line` from the anchor to `kite`."""
+function line_segment(kite="kite")
+    return Segment(; name="line", points=("anchor", kite), rest_length=100, diameter=0.004)
+end
+
 function small_system(; kwargs...)
-    metadata = Metadata("small", "", "", "1.0.0", "structure_schema.yml", 2, "0"^64)
-    points = [Point(; name="anchor", type=STATIC, pos_ENU=[0, 0, 0]),
+    metadata = Metadata(; name="small", n_points=2, connectivity_sha="0"^64)
+    points = [Point(; name="anchor", fixed=true, pos_ENU=[0, 0, 0]),
               Point(; name="kite", pos_ENU=[0, 0, 100])]
-    segments = [Segment(; name="line", points=("anchor", "kite"), l0=100, diameter=0.004,
-                        density=970, unit_stiffness=6e5)]
-    return SystemDefinition(; metadata, points, segments, kwargs...)
+    return SystemDefinition(; metadata, points, segments=[line_segment()], kwargs...)
 end
 
 @testset "every component builds from the vendored example" begin
@@ -67,13 +104,16 @@ end
     end
     @test system.metadata.n_points == length(system.points)
     point = system.points[1]
-    @test point.type == BODY_STATIC
-    @test system.bodies[point.body].name == document["points"]["data"][1][3]
-    @test point.pos_ENU isa SVector{3, Float64}
+    @test !point.fixed
+    @test system.bodies[point.body].name == Symbol(document["points"]["data"][1][3])
+    @test system.materials[system.segments[1].material].law == "linear"
+    @test system.materials[system.tubes[1].material].parameters["C19"] == 0.0918
+    @test point.pos_ENU isa MVector{3, Float64}
     @test all(tube -> tube isa Tube{NoModel}, system.tubes)
     face = system.canopy_faces[1]
-    @test system.wings[face.wing].name == document["canopy_faces"]["data"][1][2]
-    @test system.stations[1].wing == face.wing
+    @test system.wings[face.wing].name == Symbol(document["canopy_faces"]["data"][1][2])
+    @test system.spanwise_stations[1].wing == face.wing
+    @test system.wings[face.wing].Q_KA2ENU == [1, 0, 0, 0]
     @test isempty(system.extras)
 end
 
@@ -86,6 +126,24 @@ end
         @test structure_document(from_json(to_json(system))) == document
         @test structure_document(KiteGeometry.definition(to_json(system))) == document
     end
+end
+
+@testset "an optional column a document leaves out is written back left out" begin
+    document = fixture_document()
+    points = document["points"]
+    pop!(points["headers"])
+    pop!(points["units"])
+    foreach(pop!, points["data"])
+    system = SystemDefinition(document)
+    @test all(point -> isnothing(point.extra_mass), system.points)
+    @test structure_document(system) == document
+end
+
+@testset "a position in the world is put into a wing's KA frame" begin
+    wing = Wing(; name="wing", pos_ENU=[3, 4, 50],
+                Q_KA2ENU=[0.7071067811865476, 0, 0, 0.7071067811865476])
+    @test isapprox(pos_KA(wing, [3, 6, 51]), [2, 0, 1]; atol=1e-12)
+    @test pos_KA(Wing(; name="wing", pos_ENU=[0, 0, 100]), [1, 2, 103]) == [1, 2, 3]
 end
 
 @testset "connectivity_sha hashes the schema's worked examples" begin
@@ -119,11 +177,11 @@ function versioned_document(version)
 end
 
 @testset "another major awesIO version is refused, another minor warns" begin
-    @test_throws "0.1.0" SystemDefinition(versioned_document("0.1.0"))
+    @test_throws "1.0.0" SystemDefinition(versioned_document("1.0.0"))
     @test_throws "2.0.0" KiteGeometry.definition(JSON.json(versioned_document("2.0.0")))
-    system = @test_logs (:warn, r"1.1.0") SystemDefinition(versioned_document("1.1.0"))
-    @test system.metadata.awesIO_version == "1.1.0"
-    @test_logs SystemDefinition(versioned_document("1.0.3"))
+    system = @test_logs (:warn, r"0.2.0") SystemDefinition(versioned_document("0.2.0"))
+    @test system.metadata.awesIO_version == "0.2.0"
+    @test_logs SystemDefinition(versioned_document("0.1.3"))
     @test_throws ArgumentError SystemDefinition(versioned_document(1.0))
     document = fixture_document()
     delete!(document["metadata"], "awesIO_version")
@@ -132,7 +190,7 @@ end
 
 @testset "every reference column names the block it refers into" begin
     reference_types = (NameRef, Union{Nothing, NameRef}, NTuple{2, NameRef},
-                       Vector{NameRef})
+                       Vector{NameRef}, Union{Nothing, NameRef, Material})
     for (block, T) in pairs(BLOCKS), field in fieldnames(T)
         refers = fieldtype(Base.unwrap_unionall(T), field) in reference_types
         @test refers == haskey(REFERENCES, (block, field))
@@ -149,6 +207,67 @@ end
     written = with_test_beam(() -> structure_document(system))
     @test written == document
     @test collect(keys(written)) == collect(keys(document))
+end
+
+@testset "a static vector is written as a plain vector cell" begin
+    @test document_cell(SVector(1.0, 2.0, 3.0)) isa Vector{Float64}
+    @test document_cell(MVector(1.0, 0.0, 0.0, 0.0)) isa Vector{Float64}
+    @test document_cell([SVector(1, 2), SVector(3, 4)]) isa Vector{Vector{Int}}
+end
+
+@testset "a tuple is written as a plain list cell" begin
+    @test document_cell((:le, 2)) == ["le", 2]
+end
+
+@testset "a model column of names reads Symbols and writes strings" begin
+    document = fixture_document()
+    tubes = document["tubes"]
+    push!(tubes["headers"], "model", "neighbours")
+    push!(tubes["units"], "-", "-")
+    foreach(row -> push!(row, "named_beam", ["le", "te"]), tubes["data"])
+    register_model!(:tubes, "named_beam", NamedBeam, ("-",))
+    try
+        system = SystemDefinition(document)
+        @test system.tubes[1].neighbours == [:le, :te]
+        @test structure_document(system) == document
+    finally
+        unregister_model!(:tubes, "named_beam")
+    end
+end
+
+@testset "a row whose model is an instance of a registered parametric model writes" begin
+    document = fixture_document()
+    tubes = document["tubes"]
+    push!(tubes["headers"], "model", "EA")
+    push!(tubes["units"], "-", "N")
+    foreach(row -> push!(row, "tagged_beam", 1.0e5), tubes["data"])
+    register_model!(:tubes, "tagged_beam", TaggedBeam, ("N",))
+    try
+        system = SystemDefinition(document)
+        @test system.tubes[1].model isa TaggedBeam{:stiff}
+        @test structure_document(system) == document
+    finally
+        unregister_model!(:tubes, "tagged_beam")
+    end
+end
+
+@testset "a model column of a tool's own type writes its table to YAML and JSON" begin
+    document = fixture_document()
+    tubes = document["tubes"]
+    push!(tubes["headers"], "model", "damping")
+    push!(tubes["units"], "-", "-")
+    damping = OrderedDict{String, Any}("law" => "linear", "coefficient" => 0.1)
+    foreach(row -> push!(row, "damped_beam", damping), tubes["data"])
+    register_model!(:tubes, "damped_beam", DampedBeam, ("-",))
+    try
+        system = SystemDefinition(document)
+        @test system.tubes[1].damping == LinearDamping(0.1)
+        @test structure_document(system) == document
+        @test from_yaml(to_yaml(system)).tubes[1].damping == LinearDamping(0.1)
+        @test from_json(to_json(system)).tubes[1].damping == LinearDamping(0.1)
+    finally
+        unregister_model!(:tubes, "damped_beam")
+    end
 end
 
 """The modelled fixture with a `colour` column no model names, and an unregistered model
@@ -196,9 +315,85 @@ end
     @test tube.EA == 2e5
     @test :EI in propertynames(tube)
     built = Tube(; name="le", bodies=("a", "b"), diameter=0.1, pressure=3e4,
-                 law="breukels2011", model=TestBeam(1, 2))
+                 model=TestBeam(1, 2))
     @test built isa Tube{TestBeam}
     @test built.EI == 2
+end
+
+"""`f()` with `LinkedBeam` registered as the tube model `test_beam`."""
+function with_linked_beam(f)
+    register_model!(:tubes, "test_beam", LinkedBeam, ("N", "N*m^2"))
+    try
+        return f()
+    finally
+        unregister_model!(:tubes, "test_beam")
+    end
+end
+
+@testset "a model's fields beyond its columns are neither read nor written" begin
+    document = modelled_document()
+    system = with_linked_beam(() -> SystemDefinition(document))
+    tube = system.tubes[1]
+    @test tube.model isa LinkedBeam
+    @test isempty(tube.scratch)
+    push!(tube.scratch, 1.0)
+    @test with_linked_beam(() -> structure_document(system)) == document
+end
+
+@testset "a row's fields and its model's are set in place" begin
+    system = with_linked_beam(() -> SystemDefinition(modelled_document()))
+    point = system.points[1]
+    point.extra_mass = 2.5
+    point.pos_ENU .= [1, 2, 3]
+    @test point.extra_mass == 2.5
+    @test point.pos_ENU == [1, 2, 3]
+    tube = system.tubes[1]
+    tube.EA = 3e5
+    @test tube.model.EA == 3e5
+    written = with_linked_beam(() -> structure_document(system))
+    @test written["points"]["data"][1][4] == [1, 2, 3]
+    @test written["tubes"]["data"][1][end - 1] == 3e5
+end
+
+@testset "writing a copy's model, of a definition or a row, leaves the original's alone" begin
+    system = with_linked_beam(() -> SystemDefinition(modelled_document()))
+    document = with_linked_beam(() -> structure_document(system))
+    original = system.tubes[1]
+    for tube in (copy(system).tubes[1], copy(original))
+        @test tube.model == original.model
+        tube.EA = 3e5
+        push!(tube.scratch, 1.0)
+        @test (original.EA, original.scratch) == (document["tubes"]["data"][1][end - 1], [])
+    end
+    @test with_linked_beam(() -> structure_document(system)) == document
+end
+
+allocated_mass_read(point) = @allocated point.extra_mass
+allocated_mass_write(point, mass) = @allocated point.extra_mass = mass
+allocated_stiffness_read(tube) = @allocated tube.EA
+allocated_stiffness_write(tube, stiffness) = @allocated tube.EA = stiffness
+
+@testset "a row's property is read and written as its field, allocating nothing" begin
+    point = Point(; name="free", pos_ENU=[0, 0, 0], extra_mass=1.5)
+    tube = Tube(; name="le", bodies=("a", "b"), diameter=0.1, pressure=3e4,
+                model=LinkedBeam(2e5, 40.0))
+    for _ in 1:2
+        allocated_mass_read(point), allocated_mass_write(point, 2.5)
+        allocated_stiffness_read(tube), allocated_stiffness_write(tube, 3e5)
+    end
+    @test allocated_mass_read(point) == 0
+    @test allocated_mass_write(point, 2.5) == 0
+    @test allocated_stiffness_read(tube) == 0
+    @test allocated_stiffness_write(tube, 3e5) == 0
+end
+
+@testset "rows and models are equal, and hash alike, where every field is" begin
+    one, other = load_structure(FIXTURE), load_structure(FIXTURE)
+    @test one.points == other.points
+    @test hash(one.points[1]) == hash(other.points[1])
+    other.points[1].extra_mass = something(one.points[1].extra_mass, 0.0) + 1
+    @test one.points[1] != other.points[1]
+    @test LinkedBeam(1, 2) == LinkedBeam(1, 2)
 end
 
 @testset "a table without a model column reads the block's default model" begin
@@ -211,8 +406,7 @@ end
     try
         system = SystemDefinition(document)
         @test all(tube -> tube.model == TestBeam(2e5, 40.0), system.tubes)
-        written = structure_document(system)["tubes"]
-        @test unique(row[end - 2] for row in written["data"]) == ["test_beam"]
+        @test structure_document(system) == document
     finally
         unregister_model!(:tubes, "test_beam")
     end
@@ -226,6 +420,13 @@ end
     @test_throws ArgumentError register_model!(:tubes, "test_beam", TestBeam, ("N",))
 end
 
+@testset "a field of one number or one per axis takes either" begin
+    field = Union{Nothing, Float64, Vector{Float64}}
+    @test KiteGeometry.to_field(field, 2) === 2.0
+    @test KiteGeometry.to_field(field, [1, 2, 3]) == [1.0, 2.0, 3.0]
+    @test isnothing(KiteGeometry.to_field(field, nothing))
+end
+
 @testset "names in, indices held" begin
     system = small_system(;
         tethers=[Tether(; name="main", start_point="anchor", end_point=2,
@@ -233,39 +434,162 @@ end
     @test system.segments[1].points == (1, 2)
     @test system.tethers[1].start_point == 1
     @test system.tethers[1].segments == [1]
-    @test_throws ArgumentError small_system(;
+    @test_throws ArgumentError small_system(; rudders=[])
+end
+
+@testset "a reference that does not resolve is refused naming its row and column" begin
+    @test_throws ArgumentError(
+        "tethers row main, column start_point: no points named ground") small_system(;
         tethers=[Tether(; name="main", start_point="ground", end_point=2,
                         segments=["line"])])
-    @test_throws ArgumentError small_system(;
+    @test_throws ArgumentError(
+        "tethers row main, column start_point: no points at index 3") small_system(;
         tethers=[Tether(; name="main", start_point=3, end_point=2, segments=[1])])
-    @test_throws ArgumentError small_system(; rudders=[])
+    @test_throws ArgumentError(
+        "segments row line, column points: no points named nowhere") SystemDefinition(;
+        small_system().metadata, small_system().points, segments=[line_segment("nowhere")])
+end
+
+@testset "a block's rows are found by their name as well as their position" begin
+    system = small_system()
+    @test system.points[:kite] === system.points["kite"] === system.points[2]
+    @test haskey(system.points, :anchor) && !haskey(system.points, :ground)
+    @test_throws KeyError system.points[:ground]
+    push!(system.segments, Segment(; name="spare", points=(1, 2)))
+    @test system.segments[:spare].points == (1, 2)
+end
+
+@testset "a write giving two rows one name is refused and changes nothing" begin
+    system = small_system()
+    @test_throws "const field" system.points[2].name = :anchor
+    @test_throws "two points are named anchor" system.points[2] =
+                                                  Point(; name="anchor", pos_ENU=[0, 0, 1])
+    @test system.points[:kite] === system.points[2]
+    @test_throws "two segments are named line" push!(system.segments,
+                                                     Segment(; name="line", points=(1, 2)))
+    @test length(system.segments) == 1
+end
+
+"""A run's record: named, and no row of any block."""
+struct RunRecord
+    name::Symbol
+    tension::Float64
+end
+
+"""A record whose name can change in place."""
+mutable struct RenamableRecord
+    name::Symbol
+end
+
+"""A record counting the reads of its name in `reads`."""
+struct CountedRecord
+    name::Symbol
+    reads::Base.RefValue{Int}
+end
+function Base.getproperty(record::CountedRecord, field::Symbol)
+    field === :name && (getfield(record, :reads)[] += 1)
+    return getfield(record, field)
+end
+
+function run_records()
+    return Rows([RunRecord(:front, 1.0), RunRecord(:middle, 2.0), RunRecord(:back, 3.0)])
+end
+allocated_lookup(rows, name) = @allocated rows[name]
+
+@testset "rows of a type no block holds are read by name and by position" begin
+    records = run_records()
+    @test records[:middle] === records["middle"] === records[2]
+    @test KiteGeometry.row_index(records, :back) == 3
+    @test KiteGeometry.row_index(records, "back") == 3
+    @test haskey(records, :front) && !haskey(records, :rear)
+    @test_throws KeyError records[:rear]
+    @test findfirst(record -> record.name == :back, records) == 3
+    records[:back] = RunRecord(:back, 4.0)
+    @test records[3].tension == 4.0
+end
+
+@testset "an element is refused unless a Symbol names it for good" begin
+    @test_throws "named by a Symbol, not nothing" Rows([(; name=nothing)])
+    @test_throws "named by a Symbol, not 7" Rows([(; name=7)])
+    @test_throws "const field" Rows([RenamableRecord(:front)])
+    @test_throws "const field" push!(Rows{Any}(), RenamableRecord(:front))
+end
+
+@testset "a lookup follows every change of the rows" begin
+    elements = [RunRecord(:front, 1.0), RunRecord(:middle, 2.0), RunRecord(:back, 3.0)]
+    records = Rows(elements)
+    push!(elements, RunRecord(:tail, 0.0))
+    @test length(records) == 3
+    push!(records, RunRecord(:tail, 5.0))
+    @test records[:tail] === records[4]
+    deleteat!(records, 1)
+    @test KiteGeometry.row_index(records, :tail) == 3 && !haskey(records, :front)
+    insert!(records, 1, RunRecord(:nose, 6.0))
+    @test KiteGeometry.row_index(records, :back) == 3
+    @test_throws BoundsError insert!(records, 9, RunRecord(:far, 0.0))
+    @test !haskey(records, :far)
+    records[1] = RunRecord(:bow, 7.0)
+    @test records[:bow] === records[1] && !haskey(records, :nose)
+    append!(records, [RunRecord(:wake, 8.0)])
+    @test records[:wake] === records[5]
+    @test_throws "two RunRecord are named wake" reverse!(records)
+    @test KiteGeometry.row_index(records, :wake) == 5 && records[1].name == :bow
+    deleteat!(records, 2:5)
+    @test !haskey(records, :wake) && records[:bow] === records[1]
+    empty!(records)
+    @test !haskey(records, :bow)
+end
+
+@testset "two records of one name are refused, naming their type" begin
+    @test_throws "two RunRecord are named back" run_records()[1] = RunRecord(:back, 9.0)
+end
+
+@testset "a name lookup reads no row's name and allocates nothing" begin
+    reads = Ref(0)
+    counted = Rows([CountedRecord(name, reads) for name in (:front, :middle, :back)])
+    reads[] = 0
+    counted[:front], counted[:back]
+    @test reads[] == 0
+    records = run_records()
+    records[:front]
+    @test allocated_lookup(records, :back) == 0
+end
+
+@testset "metadata by keyword defaults to this awesIO version and an empty checksum" begin
+    @test Metadata(; name="small", n_points=2) ==
+          Metadata("small", "", "", AWESIO_VERSION, "structure_schema.yml", 2, "")
 end
 
 @testset "a point count the points disagree with is refused" begin
     points = small_system().points
-    metadata = Metadata("small", "", "", "1.0.0", "structure_schema.yml", 3, "0"^64)
+    metadata = Metadata(; name="small", n_points=3, connectivity_sha="0"^64)
     @test_throws ArgumentError SystemDefinition(; metadata, points)
 end
 
 @testset "a system holding names still writes them" begin
     system = small_system()
-    segments = [Segment(; name="line", points=("anchor", "kite"), l0=100, diameter=0.004,
-                        density=970, unit_stiffness=6e5)]
-    held_names = SystemDefinition(system.metadata, system.points, segments,
-                                  system.stations, system.pulleys, system.tethers,
-                                  system.winches, system.wings, system.canopy_faces,
-                                  system.bodies, system.tubes, system.extras)
+    held_names = SystemDefinition(system.metadata, system.materials, system.points,
+                                  [line_segment()], system.spanwise_stations,
+                                  system.pulleys, system.tethers, system.winches,
+                                  system.wings, system.canopy_faces, system.bodies,
+                                  system.tubes, system.extras)
     @test structure_document(held_names) == structure_document(system)
-    held_names.segments[1] = Segment(; name="line", points=("anchor", "nowhere"), l0=100,
-                                     diameter=0.004, density=970, unit_stiffness=6e5)
+    held_names.segments[1] = line_segment("nowhere")
     @test_throws "no points named nowhere" structure_document(held_names)
 end
 
+@testset "a material whose parameter is a callable is refused by both writers" begin
+    law = OrderedDict{String, Any}("unit_stiffness" => x -> x)
+    system = small_system(; materials=[Material(; name=:line, law="unit_stiffness",
+                                                parameters=law)])
+    message = "materials row line, column parameters"
+    @test_throws message to_yaml(system)
+    @test_throws message to_json(system)
+end
+
 @testset "models giving one column two units are refused on writing" begin
-    tubes = [Tube(; name="le", bodies=("a", "b"), diameter=0.1, pressure=3e4,
-                  law="breukels2011", model=TestBeam(1, 2)),
-             Tube(; name="te", bodies=("a", "b"), diameter=0.1, pressure=3e4,
-                  law="breukels2011", model=StiffBeam(3))]
+    tubes = [Tube(; name="le", bodies=("a", "b"), model=TestBeam(1, 2)),
+             Tube(; name="te", bodies=("a", "b"), model=StiffBeam(3))]
     system = small_system(; bodies=[Body(; name="a", pos_ENU=[0, 0, 0]),
                                     Body(; name="b", pos_ENU=[0, 0, 1])], tubes)
     register_model!(:tubes, "stiff_beam", StiffBeam, ("kN",))
@@ -278,21 +602,21 @@ end
 
 @testset "constructors fill in the defaults" begin
     point = Point(; name="kite", pos_ENU=[0, 0, 100])
-    @test point.type == DYNAMIC
+    @test !point.fixed
     @test isnothing(point.body)
-    @test point.extra_mass == 0
+    @test isnothing(point.extra_mass)
     body = Body(; name="wing", pos_ENU=[0, 0, 100])
-    @test body.Q_KA_to_ENU == [1, 0, 0, 0]
-    @test iszero(body.extra_inertia_KA)
-    @test Tube(; name="le", bodies=("a", "b"), diameter=0.1, pressure=3e4,
-               law="breukels2011") isa Tube{NoModel}
-    @test_throws ArgumentError Segment(; name="line", points=("a", "b"))
+    @test body.Q_KA2ENU == [1, 0, 0, 0]
+    @test isnothing(body.extra_inertia_KA)
+    @test Wing(; name="wing", pos_ENU=[0, 0, 100]).Q_KA2ENU == [1, 0, 0, 0]
+    @test Tube(; name="le", bodies=("a", "b")) isa Tube{NoModel}
+    @test_throws ArgumentError Point(; name="kite")
 end
 
 @testset "a table whose headers leave the schema's order is refused" begin
     document = fixture_document()
-    headers = document["segments"]["headers"]
-    headers[3], headers[4] = headers[4], headers[3]
+    headers = document["points"]["headers"]
+    headers[2], headers[3] = headers[3], headers[2]
     @test_throws ArgumentError SystemDefinition(document)
 end
 
@@ -303,3 +627,47 @@ end
     delete!(document["segments"], "units")
     @test_throws ArgumentError SystemDefinition(document)
 end
+
+"""A point model naming a point, and two groups of weighted points."""
+mutable struct Anchored <: AbstractModel
+    anchor::Any
+    ref_points::Any
+end
+KiteGeometry.model_references(::Type{Anchored}) =
+    (anchor=:points, ref_points=(WeightedRefs(:points), WeightedRefs(:points)))
+
+@testset "a tool's reference columns are names in a document, indices in a definition" begin
+    register_model!(:points, "anchored", Anchored, ("-", "-"); default=true)
+    try
+        model = Anchored(1, [2, [Any[1, 0.25], Any["kite", 0.75]]])
+        system = small_system()
+        system.points[1] = Point(; name="anchor", fixed=true, pos_ENU=[0, 0, 0],
+                                 model=Anchored(nothing, nothing))
+        system.points[2] = Point(; name="kite", pos_ENU=[0, 0, 100], model)
+        held = SystemDefinition(; metadata=system.metadata, points=system.points,
+                                segments=system.segments)
+        @test held.points[2].model.ref_points == [2, [Any[1, 0.25], Any[2, 0.75]]]
+        table = structure_document(held)["points"]
+        @test table["data"][1][end - 1:end] == [nothing, nothing]
+        @test table["data"][2][end - 1:end] ==
+              ["anchor", ["kite", [["anchor", 0.25], ["kite", 0.75]]]]
+        read_back = from_yaml(to_yaml(held)).points
+        @test (read_back[1].anchor, read_back[1].ref_points) == (nothing, nothing)
+        @test (read_back[2].anchor, read_back[2].ref_points) ==
+              (1, [2, [[1, 0.25], [2, 0.75]]])
+        refused(model) = SystemDefinition(;
+            metadata=system.metadata, segments=system.segments,
+            points=[system.points[1], Point(; name="kite", pos_ENU=[0, 0, 100], model)])
+        @test_throws ArgumentError("points row kite, column anchor: no points at index 7"
+                                   ) refused(Anchored(7, nothing))
+        @test_throws ArgumentError("points row kite, column ref_points: no points named " *
+                                   "ground") refused(Anchored(1, [2, ["ground"]]))
+        model.ref_points = [1]
+        @test_throws "points row kite, column ref_points: [1] must hold 2 references" (
+            refused(model))
+    finally
+        unregister_model!(:points, "anchored")
+    end
+end
+
+unregister_model!(:pulleys, "sam_pulley")
