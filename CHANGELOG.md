@@ -7,6 +7,21 @@ SPDX-License-Identifier: MIT
 
 <!-- A change is recorded in changelog.d/, one file per pull request; a release folds them into a dated section here. -->
 
+## KiteGeometry v0.8.5 2026-12-30
+
+### Changed
+
+- `load_authoring` refuses a segment's `type` column, a wing's or body's `mass` column and a tether's `init_unstretched_length` as it refuses any column nothing reads, naming the block and its columns, and `parse_dynamics_type("WING")` with `no dynamics type WING`, in place of the migration hints these inputs from SymbolicAWEModels' old format got.
+- `bin/update_default_manifests` uses the channel `<version>+opt` of a Julia version if only that one is installed.
+
+### Fixed
+
+- `place!` and `load_authoring` turn a point fixed in a body together with that body, also where no transform names the point. Before, a transform turning such points, as one turning a rigid wing's origin does, read them where they were authored, before the transform shifted its body: a kite authored away from its `base_pos` landed at a wrong elevation, the ram-air kite's at -67° for 60°. A second `place!` put it right.
+
+### Added
+
+- Support Julia 1.14, also the optimized build, the juliaup channel `1.14+opt`: `Manifest-v1.14.toml.default` is its default manifest, and CI tests it on Ubuntu, with its release candidate until 1.14.0 is out.
+
 ## KiteGeometry v0.8.4 2026-12-28
 
 ### Changed
