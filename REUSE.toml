@@ -33,3 +33,8 @@ SPDX-License-Identifier = "MIT"
 path = ["test/data/sam_cases/*.yaml"]
 SPDX-FileCopyrightText = "2025 Bart van de Lint"
 SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "docs/overview.md"
+SPDX-FileCopyrightText = "2026 Uwe Fechner"
+SPDX-License-Identifier = "MIT"
