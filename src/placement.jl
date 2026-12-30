@@ -129,9 +129,10 @@ end
 
 Place `system` from where it stands, in place: each unset rest length to the length it has
 there, each tether to the length and rest length its `init_*` columns give, pulley rest
-lengths shared out, `transforms` applied ([`place_transforms!`](@ref)), a body none of
-them moves carried with a base point fixed in it, each body's points carried with it, and
-each wing's KA frame with its body. `ignore_l0` makes every rest length the placed length.
+lengths shared out, `transforms` applied ([`place_transforms!`](@ref)), each turning the
+points fixed in a body it moves along with that body, a body none of them moves carried
+with a base point fixed in it, each body's points carried with it, and each wing's KA frame
+with its body. `ignore_l0` makes every rest length the placed length.
 """
 function place!(system::SystemDefinition, transforms=Transform[]; ignore_l0=false)
     pose = Pose(system)
@@ -141,7 +142,7 @@ function place!(system::SystemDefinition, transforms=Transform[]; ignore_l0=fals
     set_tether_rest_lengths!(system, pose.pos)
     init_pulley_lengths!(system, pose.pos)
     stretched = copy(pose)
-    place_transforms!(pose, stretched, transforms)
+    place_transforms!(pose, stretched, with_body_points(transforms, system.points))
     carry_base_bodies!(pose, stretched, transforms, system.points)
     carry_body_points!(pose, design, system.points)
     ignore_l0 && update_segment_lengths!(system.segments, pose.pos; only_unset=false)
@@ -179,6 +180,18 @@ function init_pulley_lengths!(system, pos)
         segment_b.rest_length = sum_len - segment_a.rest_length
     end
     return nothing
+end
+
+"""Copies of `transforms`, each also moving the points of `points` fixed in a body it
+moves."""
+function with_body_points(transforms, points)
+    return map(transforms) do transform
+        moved = copy(transform)
+        for (index, point) in enumerate(points)
+            point.body in moved.bodies && index ∉ moved.points && push!(moved.points, index)
+        end
+        return moved
+    end
 end
 
 """Shift each body that none of `transforms` moves, but that a base point of theirs is fixed
