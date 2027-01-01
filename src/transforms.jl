@@ -146,18 +146,6 @@ function calc_R_t_to_w(pos)
 end
 
 """
-    calc_heading(R_b_to_w, pos)
-
-Heading [rad] of the frame `R_b_to_w` at `pos` [m] from the base: the angle of its x axis
-in the tangential plane, from the elevation direction towards the azimuthal one; zero
-with the nose towards the base.
-"""
-function calc_heading(R_b_to_w, pos)
-    e_x_t = calc_R_t_to_w(pos)' * R_b_to_w[:, 1]
-    return atan(e_x_t[2], e_x_t[1])
-end
-
-"""
     radial_direction(transform)
 
 Unit vector in the world from a transform's base towards where its `elevation` and
@@ -227,7 +215,8 @@ function turn_rotation(pose, transforms, transform)
     radial = radial_direction(transform)
     R = rotation_about(min_rotation(normalize(rel_pos), radial)...)
     isnothing(transform.body) && return R
-    heading = calc_heading(R * pose.body_R[transform.body], radial)
+    heading = calc_heading(R * pose.body_R[transform.body], transform.elevation,
+                           transform.azimuth)
     return rotation_about(radial, wrap2pi(transform.heading - heading)) * R
 end
 

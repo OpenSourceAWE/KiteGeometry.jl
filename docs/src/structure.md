@@ -99,7 +99,6 @@ reposition!
 KiteGeometry.turn!
 KiteGeometry.turn_rotation
 transform_velocities
-calc_heading
 KiteGeometry.calc_R_t_to_w
 KiteGeometry.rotate_v_around_k
 ```
