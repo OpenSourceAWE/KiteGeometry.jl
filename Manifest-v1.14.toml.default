@@ -4,7 +4,7 @@ environment_id = "941ca69c-4b42-4a27-9601-abc4d37bf99e"
 environment_name = "KiteGeometry"
 julia_version = "1.14.0-rc2"
 manifest_format = "2.2"
-project_hash = "7aca044fbb0485c48c81acfa54e7b23a2f1458e7"
+project_hash = "9e40d568013d4a4ea36fbe130ce0ecbd9cdec218"
 
 [[deps.ADTypes]]
 deps = ["PrecompileTools"]
@@ -792,7 +792,7 @@ version = "1.13.0"
 deps = ["JSON", "KiteUtils", "LinearAlgebra", "OrderedCollections", "SHA", "StaticArrays", "YAML"]
 path = "."
 uuid = "941ca69c-4b42-4a27-9601-abc4d37bf99e"
-version = "0.8.4"
+version = "0.8.5"
 
     [deps.KiteGeometry.julia]
     edition = "1.13"

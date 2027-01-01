@@ -2,7 +2,7 @@
 
 julia_version = "1.12.7"
 manifest_format = "2.0"
-project_hash = "331d72e7818f61e6bcc75d8e37d3ecc462f5fd32"
+project_hash = "34da05f62280eb08b7c277b4746b86949e7a075d"
 
 [[deps.ADTypes]]
 deps = ["PrecompileTools"]
@@ -496,13 +496,13 @@ version = "1.12.0"
 deps = ["JSON", "KiteUtils", "LinearAlgebra", "OrderedCollections", "SHA", "StaticArrays", "YAML"]
 path = "."
 uuid = "941ca69c-4b42-4a27-9601-abc4d37bf99e"
-version = "0.6.3"
+version = "0.8.5"
 
 [[deps.KiteUtils]]
 deps = ["Arrow", "CSV", "DocStringExtensions", "LinearAlgebra", "OrderedCollections", "Parameters", "Parsers", "Pkg", "PrecompileTools", "RecursiveArrayTools", "ReferenceFrameRotations", "Rotations", "StaticArrays", "StructArrays", "StructTypes", "YAML"]
-git-tree-sha1 = "df41c5cf55009887666b447d66ee7857eaf00af6"
+git-tree-sha1 = "93178a57fcc1885b476aec6b69ae1837954d1411"
 uuid = "90980105-b163-44e5-ba9f-8b1c83bb0533"
-version = "0.14.0"
+version = "0.15.0"
 
 [[deps.LazilyInitializedFields]]
 git-tree-sha1 = "0f2da712350b020bc3957f269c9caad516383ee0"
