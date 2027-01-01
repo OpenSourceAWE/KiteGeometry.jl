@@ -3,16 +3,14 @@
 
 using JSON
 using JSONSchema: Schema, validate
-using KiteUtils: Settings, set_data_path
 using KiteGeometry: quaternion_to_rotation_matrix
 using LinearAlgebra: cross, norm
 using OrderedCollections: OrderedDict
 using StaticArrays: SVector
 using YAML
 
-include("models.jl")
+include("helpers.jl")
 
-KITE = joinpath(@__DIR__, "data", "2plate_kite")
 AUTHORING_SYSTEMS = filter(endswith("_structural_geometry.yaml"), readdir(KITE))
 SCHEMA = Schema(YAML.load_file(joinpath(pkgdir(KiteGeometry), "src", "awesio",
                                          "structure_schema.yml")))
@@ -114,12 +112,6 @@ end
 
 register_sam_models!()
 
-"""The settings the kite in `directory` is authored against."""
-function kite_settings(directory=KITE)
-    set_data_path(directory)
-    return Settings("system.yaml")
-end
-
 """The 2-plate kite of the authoring `file`, loaded and placed, and its transforms."""
 load_kite_transforms(file) = load_authoring(joinpath(KITE, file); set=kite_settings())
 
@@ -206,7 +198,8 @@ POINT_MODEL_COLUMNS = ("type", "drag_area", "drag_coefficient")
     @test sort(unread) == ["bodies.apparent_mass", "bodies.type",
                            "bodies.wing", "points.wing", "pulleys.efficiency",
                            "segments.density", "segments.unit_stiffness",
-                           "stations.stiffness", "winches.model", "wings.aero",
+                           "stations.stiffness", "winches.drum_radius",
+                           "winches.gear_ratio", "winches.model", "wings.aero",
                            "wings.canopy_material"]
 end
 
@@ -259,7 +252,7 @@ end
 
 @testset "what a tool builds a definition with is public" begin
     @test all(name -> Base.ispublic(KiteGeometry, name),
-              (:unit_stiffness, :resolve_material, :expand_tether!, :MaterialTable,
+              (:unit_stiffness, :resolve_material, :expand_tether!, :line_segment,
                :parse_table, :tube_law_parameters, :Component, :tether_ends))
 end
 
@@ -293,8 +286,8 @@ end
     @test length(AUTHORING_SYSTEMS) == 2
     for file in AUTHORING_SYSTEMS
         system = load_kite(file)
-        document = JSON.parse(to_json(system))
-        @test isnothing(validate(SCHEMA, document))
+        @test isnothing(validate(SCHEMA, structure_document(system)))
+        @test isnothing(validate(SCHEMA, JSON.parse(to_json(system))))
         @test length(system.canopy_faces) == 2
         @test structure_document(from_yaml(to_yaml(system))) == structure_document(system)
     end
@@ -376,13 +369,13 @@ end
 
 """`data` with two bodies and the `timoshenko` tube `strut` between them."""
 function add_timoshenko_tube!(data)
-    data["bodies"] = Dict("headers" => ["name", "extra_mass", "pos", "inertia_principal"],
-                          "data" => [["strut_a", 1.0, [0.0, 0.0, 1.0], [1.0, 1.0, 1.0]],
-                                     ["strut_b", 1.0, [0.0, 1.0, 1.0], [1.0, 1.0, 1.0]]])
-    data["tubes"] = Dict("headers" => ["name", "bodies", "diameter", "pressure", "law",
-                                       "model", "EI", "GJ", "shear_coeff"],
-                         "data" => [["strut", ["strut_a", "strut_b"], 0.1, 0.3,
-                                     "breukels2011", "timoshenko", 120.0, 80.0, 0.85]])
+    data["bodies"] = table(["name", "extra_mass", "pos", "inertia_principal"],
+                           ["strut_a", 1.0, [0.0, 0.0, 1.0], [1.0, 1.0, 1.0]],
+                           ["strut_b", 1.0, [0.0, 1.0, 1.0], [1.0, 1.0, 1.0]])
+    data["tubes"] = table(["name", "bodies", "diameter", "pressure", "law", "model", "EI",
+                           "GJ", "shear_coeff"],
+                          ["strut", ["strut_a", "strut_b"], 0.1, 0.3, "breukels2011",
+                           "timoshenko", 120.0, 80.0, 0.85])
     return data
 end
 
@@ -401,24 +394,82 @@ function add_riders!(data; keep_body=false)
     return data
 end
 
-@testset "materials of one law and different parameters get distinct names" begin
-    materials = KiteGeometry.MaterialTable(Material[], Dict{String, Any}())
-    names = [KiteGeometry.line_material!(materials, "line", density, "rope")
-             for density in (970.0, 1100.0, 970.0)]
-    @test names == [:rope, :rope_2, :rope]
-    @test KiteGeometry.line_material!(materials, "rope", 970.0, 1.0e9) == :rope_3
+"""The two points a line of [`lines_carrying`](@ref) runs between."""
+line_ends() = [Point(; name=:ground, extra_mass=0.0, pos_ENU=[0.0, 0.0, 0.0]),
+               Point(; name=:kite, extra_mass=0.0, pos_ENU=[0.0, 0.0, 30.0])]
+
+"""A definition of a line from `:ground` to `:kite` per material in `materials`, each row
+given its `Material`, and the `named` materials it lists beside them."""
+function lines_carrying(materials; named=Material[])
+    segments = [Segment(; name=Symbol("line_", i), points=(:ground, :kite),
+                        rest_length=30.0, diameter=0.002, material)
+                for (i, material) in enumerate(materials)]
+    return SystemDefinition(; metadata=Metadata(; name="lines", n_points=2),
+                            materials=named, points=line_ends(), segments)
+end
+
+"""A `linear` material `name` of `density` [kg/m^3]."""
+linear(name, density) = Material(; name, law="linear",
+                                 parameters=OrderedDict{String, Any}(
+                                     "density" => density, "youngs_modulus" => 1.0e9))
+
+@testset "a definition lists each distinct material its rows carry once, by its name" begin
+    system = lines_carrying([linear(:rope, 970.0), linear(:rope, 1100.0),
+                             linear(:cord, 970.0), linear(:rope, 1200.0)])
+    @test [material.name for material in system.materials] == [:rope, :rope_2, :rope_3]
+    @test [segment.material for segment in system.segments] == [1, 2, 1, 3]
+    @test [material.parameters["density"] for material in system.materials] ==
+          [970.0, 1100.0, 1200.0]
+end
+
+@testset "a carried material joins the named materials, reusing one it equals" begin
+    named = [linear(:dyneema, 970.0), linear(:rope, 1100.0)]
+    system = lines_carrying([linear(:line, 970.0), linear(:rope, 1300.0)]; named)
+    @test [material.name for material in system.materials] == [:dyneema, :rope, :rope_2]
+    @test [segment.material for segment in system.segments] == [1, 3]
+end
+
+@testset "a material renamed after the variable giving it keeps its model" begin
+    spring = SamSpring(5.0, nothing, nothing, nothing)
+    line = linear(:line, 970.0)
+    segment = Segment(; name=:line, points=(:ground, :kite), rest_length=30.0,
+                      material=Material(; line.name, line.law, line.parameters,
+                                        model=spring))
+    variables = Dict("dyneema" => Dict{String, Any}(line.parameters))
+    renamed = KiteGeometry.name_after_variable!(segment, variables).material
+    @test (renamed.name, renamed.model) == (:dyneema, spring)
+end
+
+@testset "a definition leaves the rows it collects materials from as they were" begin
+    rope = linear(:rope, 970.0)
+    segment = Segment(; name=:line, points=(:ground, :kite), rest_length=30.0,
+                      diameter=0.002, material=rope)
+    system = SystemDefinition(; metadata=Metadata(; name="line", n_points=2),
+                              points=line_ends(), segments=[segment])
+    @test segment.material === rope
+    @test only(system.segments).material == 1
+end
+
+@testset "a line segment carries the material its line resolves to" begin
+    set = kite_settings()
+    segment(name; line...) = KiteGeometry.line_segment(name, (:ground, :kite), set;
+                                                       model=NoModel(), line...)
+    by_law = segment(:bridle; unit_stiffness="rope", density=970.0).material
+    @test (by_law.name, by_law.law, by_law.parameters) ==
+          (:rope, "rope", OrderedDict{String, Any}("density" => 970.0))
+    linear_line = segment(:bridle; youngs_modulus=1.0e9, density=970.0).material
+    @test (linear_line.name, linear_line.law, linear_line.parameters["youngs_modulus"]) ==
+          (:bridle, "linear", 1.0e9)
 end
 
 @testset "a tether of a callable stiffness expands to segments reading that force law" begin
-    set_data_path(joinpath(@__DIR__, "data", "2plate_kite"))
     force_law(strain) = 1.0e5 * strain
     tether_end(name, pos) = Point(; name, extra_mass=0.0, pos_ENU=pos)
     points = [tether_end(:ground, [0.0, 0.0, 0.0]), tether_end(:kite, [0.0, 0.0, 30.0])]
     segments = Segment[]
     point_transforms = Union{Nothing, NameRef}[nothing, nothing]
-    materials = KiteGeometry.MaterialTable(Material[], Dict{String, Any}())
     tether = KiteGeometry.expand_tether!(points, segments, point_transforms, :main, :ground,
-                                         :kite, 3, Settings("system.yaml"), materials;
+                                         :kite, 3, kite_settings();
                                          init=(; init_stretched_length=33.0),
                                          model=KiteGeometry.default_row_model(:tethers),
                                          segment_model=SamSpring(5.0, nothing, nothing,
@@ -427,13 +478,12 @@ end
     @test tether.segments == [:main_seg_1, :main_seg_2, :main_seg_3]
     @test tether.init_stretched_length == 33.0
     @test length(segments) == 3
-    material = only(materials.rows)
-    @test material.law == "unit_stiffness"
-    @test material.parameters["unit_stiffness"] === force_law
-    @test all(segment -> segment.material == material.name, segments)
+    @test all(segment -> segment.material.law == "unit_stiffness", segments)
+    @test all(segment -> segment.material.parameters["unit_stiffness"] === force_law,
+              segments)
     @test all(segment -> segment.model.unit_damping == 5.0, segments)
     @test all(segment -> segment.rest_length ≈ 11.0, segments)
-    @test isnothing(KiteGeometry.unit_stiffness(material, 0.004))
+    @test isnothing(KiteGeometry.unit_stiffness(segments[1].material, 0.004))
     @test length(points) == length(point_transforms) == 4
     @test all(isnothing, point_transforms)
     @test points[3].pos_ENU ≈ [0.0, 0.0, 10.0]
@@ -464,6 +514,16 @@ end
           [["timoshenko"], [120.0], [80.0], [0.85]]
 end
 
+"""`data` with the `column` of `block` set to `value` in every row."""
+function with_column!(data, block, column, value)
+    table = data[block]
+    for row in table["data"]
+        row isa AbstractDict ? (row[column] = value) : push!(row, value)
+    end
+    haskey(table, "headers") && push!(table["headers"], column)
+    return data
+end
+
 @testset "a column neither the loader nor a registered model reads is refused" begin
     @test_throws "points columns body_frame_damping, world_frame_damping, area, " *
                  "drag_coeff are read by neither the loader nor a registered " *
@@ -473,10 +533,15 @@ end
     @test_throws "tubes columns model, EI, GJ, shear_coeff" without_sam_models(:tubes) do
         load_edited(add_timoshenko_tube!)
     end
-    @test_throws "points columns colour" load_edited() do data
-        push!(data["points"]["headers"], "colour")
-        foreach(row -> push!(row, "red"), data["points"]["data"])
+    for (block, column) in (("points", "colour"), ("segments", "type"), ("wings", "mass"),
+                            ("bodies", "mass"), ("tethers", "init_unstretched_length"))
+        @test_throws "$block columns $column are read by neither the loader nor a " *
+                     "registered model" load_edited() do data
+            with_column!(add_timoshenko_tube!(data), block, column, 1.0)
+        end
     end
+    @test_throws ErrorException("no dynamics type WING") KiteGeometry.parse_dynamics_type(
+        "wing")
 end
 
 @testset "a point names the tube it rides, not a body as well" begin
@@ -513,8 +578,8 @@ end
 end
 
 @testset "an unread block is kept as an extra block, an empty one dropped" begin
-    surfaces = Dict("headers" => ["name", "point_idx", "x_airf", "y_airf", "area"],
-                    "data" => [["main", "kcu", [1, 0, 0], [0, 1, 0], 10.18]])
+    surfaces = table(["name", "point_idx", "x_airf", "y_airf", "area"],
+                     ["main", "kcu", [1, 0, 0], [0, 1, 0], 10.18])
     system = load_edited() do data
         data["surfaces"] = surfaces
         data["groups"] = Dict("headers" => ["idx", "point_idxs"], "data" => nothing)
@@ -572,7 +637,7 @@ function load_sam_placed(name)
     return without_sam_models(load, :points, :bodies)
 end
 
-@testset "authoring YAMLs with transforms load to the pose SymbolicAWEModels places" begin
+@testset "authoring YAMLs with transforms load to their reference pose" begin
     reference = YAML.load_file(joinpath(@__DIR__, "data", "sam_placed.yml"))
     @test sort(collect(keys(reference))) == sort(collect(keys(SAM_PLACED_SYSTEMS)))
     for (name, placed) in reference
@@ -615,12 +680,44 @@ function load_with_point_wing(name, wing)
     end
 end
 
+"""The 2-plate kite with its point `le_left` riding the wing `wing` rather than a body."""
+function load_riding_wing(wing)
+    return load_edited() do data
+        points = data["points"]
+        row = points["data"][findfirst(row -> row[1] == "le_left", points["data"])]
+        row[findfirst(==("wing_idx"), points["headers"])] = wing
+        row[findfirst(==("body_idx"), points["headers"])] = nothing
+    end
+end
+
+@testset "a point riding a wing, by name or index, sits in that wing's body" begin
+    for wing in ("main_wing", 1)
+        system = load_riding_wing(wing)
+        @test system.bodies[system.points[:le_left].body].name == :main_wing
+    end
+    @test_throws "points row le_left, column body: no bodies named nowhere" (
+        load_riding_wing("nowhere"))
+end
+
 @testset "0 in a reference column names nothing" begin
     for file in ("tether_wing.yaml", "wing_freefall.yaml", "wing_hanging.yaml")
         @test only(load_case(file).wings).name == :main_wing
     end
     @test structure_document(load_with_point_wing("kcu", 0)) ==
           structure_document(load_with_point_wing("kcu", nothing))
+end
+
+@testset "a winch holds the gear ratio and drum radius its row authors, else none" begin
+    unauthored = only(load_kite("rigid_structural_geometry.yaml").winches)
+    @test isnothing(unauthored.gear_ratio) && isnothing(unauthored.drum_radius)
+    system = load_edited("rigid_structural_geometry.yaml") do data
+        winches = data["winches"]
+        append!(winches["headers"], ["gear_ratio", "drum_radius"])
+        append!(only(winches["data"]), [2.5, 0.2])
+    end
+    for winch in (only(system.winches), only(from_yaml(to_yaml(system)).winches))
+        @test (winch.gear_ratio, winch.drum_radius) == (2.5, 0.2)
+    end
 end
 
 @testset "a refusal is an error naming the row" begin
@@ -726,10 +823,9 @@ function keyword_kite(dynamics, set; point_mass=nothing, extra_mass=0.0, mesh...
         :le_steering_right => (:le_right, :steering_right),
         :te_steering_right => (:te_right, :steering_right),
         :kcu_steering_right => (:steering_right, :kcu))]
-    materials = KiteGeometry.MaterialTable(Material[], Dict{String, Any}())
     tether = KiteGeometry.expand_tether!(
         points, segments, fill(nothing, length(points)), :main_tether, :kcu, :ground, 6,
-        set, materials; init=(; init_stretched_length=20.0), model=NoModel(),
+        set; init=(; init_stretched_length=20.0), model=NoModel(),
         segment_model=NoModel())
     stations = [SpanwiseStation(; name, wing=:main_wing, points=[Symbol("le_$name"),
                                                                  Symbol("te_$name")])
@@ -740,8 +836,7 @@ function keyword_kite(dynamics, set; point_mass=nothing, extra_mass=0.0, mesh...
                         points=[:le_center, :te_center, :te_right, :le_right])]
     system = SystemDefinition(;
         metadata=Metadata(; name="2plate_kite", n_points=length(points)),
-        materials=materials.rows, points, segments,
-        spanwise_stations=stations, tethers=[tether],
+        points, segments, spanwise_stations=stations, tethers=[tether],
         winches=[Winch(; name=:main_winch, tethers=[:main_tether], winch_point=:ground)],
         wings=[Wing(; name=:main_wing, pos_ENU=zeros(3), body=:main_wing,
                     model=kite_wing_model(dynamics; mesh...))],
@@ -869,29 +964,100 @@ struct FlapStation <: AbstractModel
 end
 KiteGeometry.model_references(::Type{FlapStation}) = (flap_body=:bodies,)
 
-@testset "a particle wing weighs the bodies tubes join to a body its stations name" begin
+"""A particle wing on `body` of one station of `station_model`, its two points riding
+`tube`, beside a 0.5 kg servo on an arm, the tube that joins it to the flap."""
+function flapped_wing(; tube=nothing, station_model=NoModel(), body=:wing)
     model = SamWing(nothing, nothing, nothing, nothing, nothing, "PARTICLE_DYNAMICS", "le",
                     nothing, nothing, nothing, nothing, nothing)
-    points = [Point(; name, pos_ENU) for (name, pos_ENU) in
-              ((:le, [0.0, 0.0, 5.0]), (:te, [1.0, 0.0, 5.0]), (:hook, [0.0, 0.0, 0.0]))]
-    system = SystemDefinition(;
+    points = [Point(; name=:le, pos_ENU=[0.0, 0.0, 5.0], tube),
+              Point(; name=:te, pos_ENU=[1.0, 0.0, 5.0], tube),
+              Point(; name=:hook, pos_ENU=[0.0, 0.0, 0.0])]
+    return SystemDefinition(;
         metadata=Metadata(; name="flapped", n_points=3), points,
         spanwise_stations=[SpanwiseStation(; name=:mid, wing=:wing, points=[:le, :te],
-                                           model=FlapStation(:flap))],
-        wings=[Wing(; name=:wing, pos_ENU=zeros(3), body=:wing, model)],
+                                           model=station_model)],
+        wings=[Wing(; name=:wing, pos_ENU=zeros(3), body, model)],
         bodies=[Body(; name, pos_ENU=zeros(3), extra_mass)
                 for (name, extra_mass) in ((:wing, 0.0), (:flap, 0.0), (:servo, 0.5))],
         tubes=[Tube(; name=:arm, bodies=(:flap, :servo))])
+end
+
+@testset "a particle wing weighs the bodies of the tube its points ride" begin
+    @test KiteGeometry.particle_wing_parts(flapped_wing(), 1) == (Set([1, 2]), Int[])
+    system = flapped_wing(; tube=:arm)
+    @test KiteGeometry.particle_wing_parts(system, 1) == (Set([1, 2]), [2, 3])
+    @test isempty(wing_mass_shares(system, 1, 1.0))
+end
+
+@testset "completing a particle wing with no body warns of no missing mass" begin
+    set = kite_settings()
+    set.mass = 0.0
+    @test_logs complete_wings!(flapped_wing(; body=nothing), set)
+end
+
+@testset "a particle wing weighs the bodies tubes join to a body its stations name" begin
+    system = flapped_wing(; station_model=FlapStation(:flap))
     @test KiteGeometry.particle_wing_parts(system, 1) == (Set([1, 2]), [2, 3])
     references = (:bodies, WeightedRefs(:bodies), :points)
     @test KiteGeometry.referenced_rows([3, [Any[2, 0.5], Any[4, 0.5]], 1], references,
                                        :bodies) == [3, 2, 4]
     @test isempty(KiteGeometry.referenced_rows(nothing, :bodies, :bodies))
+    @test isempty(wing_mass_shares(system, 1, 1.0))
+    system.bodies[:servo].extra_mass = 0.0
+    @test wing_mass_shares(system, 1, 1.0) == Dict(1 => 0.5, 2 => 0.5)
+end
+
+"""A rigid wing of four points framed by them, the points weighing `point_masses` [kg],
+its row carrying `model` and its body `extra_mass` [kg]."""
+function framed_wing(point_masses; extra_mass=nothing,
+                     model=SamWing(nothing, nothing, nothing, nothing, nothing,
+                                   "RIGID_DYNAMICS", 1, [1, 3], [2, 1], nothing, nothing,
+                                   nothing))
+    points = [Point(; name, pos_ENU, body=:wing, extra_mass)
+              for (name, pos_ENU, extra_mass) in zip(
+                  (:le_left, :le_right, :te_left, :te_right),
+                  ([0.0, 1.0, 5.0], [0.0, -1.0, 5.0], [1.0, 1.0, 5.2], [1.2, -1.0, 5.5]),
+                  point_masses)]
+    return SystemDefinition(; metadata=Metadata(; name="framed", n_points=4), points,
+                            wings=[Wing(; name=:wing, pos_ENU=zeros(3), body=:wing, model)],
+                            bodies=[Body(; name=:wing, pos_ENU=zeros(3), extra_mass)])
+end
+
+@testset "a completed wing weighs the kite's mass but leaves its points' masses unset" begin
     set = kite_settings()
-    set.mass = 1.0
-    complete_wings!(system, set)
-    @test all(point -> isnothing(point.extra_mass) || iszero(point.extra_mass),
-              system.points)
+    set.mass = 2.0
+    shares = wing_mass_shares(framed_wing(fill(nothing, 4)), 1, set.mass)
+    @test sum(values(shares)) ≈ set.mass
+    @test sort(collect(keys(shares))) == 1:4
+    system = complete_wings!(framed_wing(fill(nothing, 4)), set)
+    @test all(point -> isnothing(point.extra_mass), system.points)
+    weighed = complete_wings!(framed_wing([shares[index] for index in 1:4]), set)
+    body, weighed_body = system.bodies[:wing], weighed.bodies[:wing]
+    @test body.pos_ENU == weighed_body.pos_ENU
+    @test body.Q_KA2ENU == weighed_body.Q_KA2ENU
+    @test body.extra_inertia_KA == weighed_body.extra_inertia_KA
+    @test isempty(wing_mass_shares(weighed, 1, set.mass))
+end
+
+"""A rigid wing framed as `framed_wing` frames it, weighed as the mesh its settings name."""
+struct MeshWing <: AbstractModel end
+MESH_COMS = Dict("kite.obj" => [0.5, 0.0, 5.3])
+MESH_UNIT_INERTIA = [0.4 0.0 0.02; 0.0 0.1 0.0; 0.02 0.0 0.5]
+KiteGeometry.wing_spec(::MeshWing) = WingSpec(; origin=1, z_ref_points=[1, 3],
+                                              y_ref_points=[2, 1])
+KiteGeometry.wing_spec(::MeshWing, set::Settings) = WingSpec(;
+    origin=1, z_ref_points=[1, 3], y_ref_points=[2, 1], com=MESH_COMS[set.model],
+    unit_inertia=MESH_UNIT_INERTIA)
+
+@testset "a completed wing weighs as its model with the settings gives" begin
+    set = kite_settings()
+    set.model = "kite.obj"
+    system = complete_wings!(framed_wing(zeros(4); extra_mass=2.0, model=MeshWing()), set)
+    body = system.bodies[:wing]
+    R = KiteGeometry.quaternion_to_rotation_matrix(body.Q_KA2ENU)
+    @test isapprox(body.pos_ENU, MESH_COMS["kite.obj"]; rtol=0, atol=1e-12)
+    @test isapprox(body.extra_inertia_KA, R' * (2.0 * MESH_UNIT_INERTIA) * R; rtol=0,
+                   atol=1e-12)
 end
 
 foreach(model -> unregister_model!(model[1], model[2]), SAM_MODELS)

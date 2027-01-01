@@ -41,6 +41,10 @@ DERIVED_COLUMNS = Dict(
     ("tethers", "start_point") => "its first segment's first point",
     ("tethers", "end_point") => "its last segment's second point",
 )
+"""The material columns a row built in Julia may give as the `Material` itself, which
+`SystemDefinition` adds to the `materials` block."""
+INLINE_MATERIALS = Set([("segments", "material"), ("wings", "canopy_material"),
+                        ("tubes", "material")])
 
 """Julia type name of the rows of `block`: `bodies` gives `Body`, `canopy_faces`
 `CanopyFace`."""
@@ -130,12 +134,22 @@ function optional_type(column)
     return type
 end
 
-"""`(header, Julia type, description, unit)` of every optional column of a block's
-`spec`."""
-function optional_columns(spec)
-    return [(name, optional_type(column), "Optional. " * column["description"],
-             column["unit"])
-            for (name, column) in get(spec, "optionalColumns", ())]
+"""`(header, Julia type, description, unit)` of every optional column of `block`, those of
+`INLINE_MATERIALS` admitting a `Material`."""
+function optional_columns(block, spec)
+    fields = Tuple{String, String, String, String}[]
+    for (name, column) in get(spec, "optionalColumns", ())
+        type = optional_type(column)
+        description = "Optional. " * column["description"]
+        if (block, name) in INLINE_MATERIALS
+            type = "Union{Nothing, NameRef, Material}"
+            description = rstrip(description, ['.', ' ', '\n']) *
+                          "; or the `Material` itself, which " *
+                          "`SystemDefinition` adds to `materials`."
+        end
+        push!(fields, (name, type, description, column["unit"]))
+    end
+    return fields
 end
 
 """Source of the named tuple of `entries`, each `name => value`."""
@@ -147,8 +161,9 @@ function named_tuple_source(entries)
 end
 
 """Source of the named tuple of the unit of each optional column of a block's `spec`."""
-optional_units_source(spec) =
-    named_tuple_source(name => unit for (name, _, _, unit) in optional_columns(spec))
+optional_units_source(block, spec) =
+    named_tuple_source(name => unit
+                       for (name, _, _, unit) in optional_columns(block, spec))
 
 """Source of the named tuple of the default of each optional column of a block's `spec`
 that has one."""
@@ -160,7 +175,7 @@ end
 
 """Source of the struct holding one row of `block`."""
 function component_source(block, spec)
-    fields = [columns(block, spec); optional_columns(spec)]
+    fields = [columns(block, spec); optional_columns(block, spec)]
     push!(fields, ("model", "M", "the model the `model` column names, else `NoModel`", "-"))
     name = type_name(block)
     description = "A row of the `$block` block. " * get(spec, "description", "")
@@ -196,7 +211,7 @@ function system_source(schema, blocks)
     table = join(("    $block = $(type_name(block)),\n" for (block, _) in blocks))
     units = join(("    $block = ($(join(repr.(last.(columns(block, spec))), ", "))),\n"
                   for (block, spec) in blocks))
-    optional_units = join(("    $block = $(optional_units_source(spec)),\n"
+    optional_units = join(("    $block = $(optional_units_source(block, spec)),\n"
                            for (block, spec) in blocks))
     optional_defaults = join(("    $block = $(optional_defaults_source(spec)),\n"
                               for (block, spec) in blocks))

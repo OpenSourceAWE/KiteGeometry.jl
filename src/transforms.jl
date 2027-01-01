@@ -84,6 +84,14 @@ end
 Base.copy(pose::Pose) = Pose(copy(pose.pos), copy(pose.body_pos), copy(pose.body_R))
 
 """
+    copy(transform::Transform)
+
+A new transform of the same values, its `base_pos`, `rot_point`, `points` and `bodies` its
+own.
+"""
+Base.copy(transform::Transform) = copy_fields(transform)
+
+"""
     Positions(rows)
 
 The `pos_ENU` [m] of each of `rows` as a vector, read from and written to the row.
@@ -121,6 +129,21 @@ Pose(system::SystemDefinition) =
     Pose(Positions(system.points), Positions(system.bodies), Rotations(system.bodies))
 
 # ==================== TANGENTIAL FRAME ==================== #
+
+"""
+    calc_R_t_to_w(pos)
+
+Rotation from the tangential frame at `pos` [m] into the world: z radial along `pos`, y
+azimuthal and level, x towards elevation, `y × z`. The zenith branch is chosen with
+`ifelse`, so `pos` may hold symbolic numbers.
+"""
+function calc_R_t_to_w(pos)
+    radial = SVector{3}(pos) ./ sqrt(sum(abs2, pos))
+    level = SVector(-pos[2], pos[1], zero(pos[3]))
+    azimuthal = choose(max(abs(pos[1]), abs(pos[2])) < 1e-6, Vec3(0, 1, 0),
+                       level ./ sqrt(sum(abs2, level)))
+    return hcat(cross(azimuthal, radial), azimuthal, radial)
+end
 
 """
     radial_direction(transform)
@@ -162,36 +185,25 @@ function base_position(pose, transforms, transform)
     return turned_position(pose, transforms[transform.base_transform])
 end
 
-"""Move the members of `transform` in `pose` by `shift` [m]."""
-function shift_members!(pose, transform, shift)
-    foreach(index -> pose.pos[index] += shift, transform.points)
-    foreach(index -> pose.body_pos[index] += shift, transform.bodies)
-    return nothing
-end
-
-"""Rotate the members of `transform` in `pose`, bodies' frames included, about the axis
-`k` through `base_pos` [m] by `θ` [rad]."""
-function rotate_members!(pose, transform, base_pos, k, θ)
-    for index in transform.points
-        pose.pos[index] = base_pos + rotate_v_around_k(pose.pos[index] - base_pos, k, θ)
-    end
-    for index in transform.bodies
-        pose.body_pos[index] = base_pos +
-                               rotate_v_around_k(pose.body_pos[index] - base_pos, k, θ)
-        pose.body_R[index] = rotate_frame(pose.body_R[index], k, θ)
-    end
+"""Put the members of `transform` in `pose` at `shift` [m] from where they stand in
+`before`."""
+function shift_members!(pose, before, transform, shift)
+    foreach(index -> pose.pos[index] = before.pos[index] + shift, transform.points)
+    foreach(index -> pose.body_pos[index] = before.body_pos[index] + shift,
+            transform.bodies)
     return nothing
 end
 
 """
-    turn!(pose, transform, base_pos)
+    turn_rotation(pose, transforms, transform) -> Mat3
 
-Rotate the members of `transform` about `base_pos` [m]: by the smallest rotation that puts
-what it turns on its [`radial_direction`](@ref), then about that radial until its `body`
-has its `heading`. Refuses a turned object at the base, and warns at the zenith or nadir,
-where azimuth and heading are undefined.
+Rotation [`turn!`](@ref) gives the members of `transform`, one of `transforms`, in `pose`:
+the smallest one putting what it turns on its [`radial_direction`](@ref) from its base,
+then about that radial until its `body` has its `heading`. Refuses a turned object at the
+base, and warns at the zenith or nadir, where azimuth and heading are undefined.
 """
-function turn!(pose, transform, base_pos)
+function turn_rotation(pose, transforms, transform)
+    base_pos = base_position(pose, transforms, transform)
     rel_pos = turned_position(pose, transform) - base_pos
     norm(rel_pos) < 1e-6 && error(
         "transform $(transform.name): what it turns is at its base $base_pos, so it has " *
@@ -201,32 +213,48 @@ function turn!(pose, transform, base_pos)
               "$(round(rad2deg(transform.elevation); digits=2))° is at the zenith or " *
               "nadir, where azimuth and heading are undefined."
     radial = radial_direction(transform)
-    rotate_members!(pose, transform, base_pos, min_rotation(normalize(rel_pos), radial)...)
-    isnothing(transform.body) && return nothing
-    heading = calc_heading(pose.body_R[transform.body], transform.elevation,
+    R = rotation_about(min_rotation(normalize(rel_pos), radial)...)
+    isnothing(transform.body) && return R
+    heading = calc_heading(R * pose.body_R[transform.body], transform.elevation,
                            transform.azimuth)
-    rotate_members!(pose, transform, base_pos, radial,
-                    wrap2pi(transform.heading - heading))
-    return nothing
+    return rotation_about(radial, wrap2pi(transform.heading - heading)) * R
 end
 
 """
-    place_transforms!(pose::Pose, design::Pose, transforms)
+    turn!(pose, transforms, transform) -> Mat3
 
-Apply each of `transforms`, in order, to `pose`: shift its members so its base point is
-at its `base_pos`, or by how far what its base transform turns has moved from `design`;
-then [`turn!`](@ref) them about that base.
+Rotate the members of `transform`, one of `transforms`, in `pose`, bodies' frames
+included, about its base by [`turn_rotation`](@ref), and return that rotation.
 """
-function place_transforms!(pose::Pose, design::Pose, transforms)
+function turn!(pose, transforms, transform)
+    base_pos = base_position(pose, transforms, transform)
+    R = turn_rotation(pose, transforms, transform)
+    for index in transform.points
+        pose.pos[index] = base_pos + R * (pose.pos[index] - base_pos)
+    end
+    for index in transform.bodies
+        pose.body_pos[index] = base_pos + R * (pose.body_pos[index] - base_pos)
+        pose.body_R[index] = R * pose.body_R[index]
+    end
+    return R
+end
+
+"""
+    place_transforms!(pose::Pose, before::Pose, transforms)
+
+Apply each of `transforms`, in order, to `pose`, which stands as `before`, a copy of it
+with its tethers already at their stretched lengths: put its base point, a member or not,
+at its `base_pos`, shift its members from `before` as far as its base has moved, and
+[`turn!`](@ref) them about that base.
+"""
+function place_transforms!(pose::Pose, before::Pose, transforms)
     for transform in transforms
-        base_pos, curr_base_pos = if isnothing(transform.base_transform)
-            transform.base_pos, pose.pos[transform.base_point]
-        else
-            base_position(pose, transforms, transform),
-            base_position(design, transforms, transform)
-        end
-        shift_members!(pose, transform, base_pos - curr_base_pos)
-        turn!(pose, transform, base_pos)
+        isnothing(transform.base_transform) &&
+            (pose.pos[transform.base_point] = transform.base_pos)
+        shift_members!(pose, before, transform,
+                       base_position(pose, transforms, transform) -
+                       base_position(before, transforms, transform))
+        turn!(pose, transforms, transform)
     end
     return pose
 end
@@ -254,9 +282,7 @@ moving that base. A chained transform is not carried with its base, as
 [`place_transforms!`](@ref) carries it.
 """
 function reposition!(pose::Pose, transforms)
-    for transform in transforms
-        turn!(pose, transform, base_position(pose, transforms, transform))
-    end
+    foreach(transform -> turn!(pose, transforms, transform), transforms)
     return pose
 end
 

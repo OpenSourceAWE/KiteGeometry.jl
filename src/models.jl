@@ -61,20 +61,34 @@ function map_weighted(f, value)
     return [Any[f(ref), weight] for (ref, weight) in value]
 end
 
+"""The model cell `value` with each reference it holds through `reference`
+([`model_references`](@ref)) replaced by `f(ref, target)`, `target` being the block it
+refers into; a list of references keeps its `Tuple` or `Vector`."""
+function map_references(f, value, reference)
+    (isnothing(value) || isnothing(reference)) && return value
+    reference isa WeightedRefs && return map_weighted(ref -> f(ref, reference.block), value)
+    if reference isa Tuple
+        return [map_references(f, cell, cell_reference)
+                for (cell, cell_reference) in zip_references(value, reference)]
+    end
+    value isa Union{Tuple, AbstractVector} || return f(value, reference)
+    return map(ref -> f(ref, reference), value)
+end
+
+"""The cells of the list `value` paired with the `references` that give their shapes,
+refusing a list of another length."""
+function zip_references(value, references)
+    length(value) == length(references) ||
+        throw(ArgumentError("$value must hold $(length(references)) references"))
+    return zip(value, references)
+end
+
 """The indices of the rows of `block` the model cell `value` names through `reference`
 ([`model_references`](@ref))."""
 function referenced_rows(value, reference, block)
     rows = Int[]
-    isnothing(value) && return rows
-    if reference isa Tuple
-        for (cell, cell_reference) in zip_references(value, reference)
-            append!(rows, referenced_rows(cell, cell_reference, block))
-        end
-    elseif reference == block
-        append!(rows, value)
-    elseif reference isa WeightedRefs && reference.block == block
-        map_weighted(index -> push!(rows, index), value)
-    end
+    map_references((index, target) -> target == block && push!(rows, index), value,
+                   reference)
     return rows
 end
 

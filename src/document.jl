@@ -42,8 +42,10 @@ end
 
 A system definition from its components, every reference resolved to the index of the
 component it names, and each tether's unset ends those of its segment chain,
-[`tether_ends`](@ref). Absent blocks are empty; `extras` holds the blocks the schema does
-not name. Refuses a `metadata.n_points` that is not the number of points, and a point
+[`tether_ends`](@ref). A `Material` a row gives in place of a name joins `materials`, as
+`name_2`, `name_3`, … where its name is taken, unless a row there has its law and
+parameters. Absent blocks are empty; `extras` holds the blocks the schema does not name.
+Refuses a `metadata.n_points` that is not the number of points, and a point
 riding a tube that is on a body or held in the world.
 """
 function SystemDefinition(; metadata::Metadata, extras=OrderedDict{String, Any}(),
@@ -53,9 +55,9 @@ function SystemDefinition(; metadata::Metadata, extras=OrderedDict{String, Any}(
     n_points = length(get(components, :points, ()))
     metadata.n_points == n_points ||
         throw(ArgumentError("metadata.n_points is $(metadata.n_points), not $n_points"))
-    blocks = NamedTuple{keys(BLOCKS)}(
+    blocks = collect_materials(NamedTuple{keys(BLOCKS)}(
         convert(Vector{BLOCKS[block]}, get(components, block, BLOCKS[block][]))
-        for block in keys(BLOCKS))
+        for block in keys(BLOCKS)))
     for point in blocks.points
         isnothing(point.tube) || isnothing(point.body) && !point.fixed ||
             throw(ArgumentError("point $(point.name) rides a tube, so it is on no body " *
@@ -72,6 +74,22 @@ function SystemDefinition(; metadata::Metadata, extras=OrderedDict{String, Any}(
     return system
 end
 
+"""`blocks` with each `Material` a row gives in place of a name added to `materials`
+([`material!`](@ref)) and named instead."""
+function collect_materials(blocks)
+    materials = copy(blocks.materials)
+    named = map(rows -> [name_materials(row, materials) for row in rows], blocks)
+    return merge(named, (; materials))
+end
+
+"""`row` with each `Material` in it named among `materials` ([`material!`](@ref))."""
+function name_materials(row::T, materials) where {T <: Component}
+    values = [getfield(row, column) for column in fieldnames(T)]
+    any(value -> value isa Material, values) || return row
+    return T((value isa Material ? material!(materials, value) : value
+              for value in values)...)
+end
+
 """
     tether_ends(system::SystemDefinition, tether) -> (start_point, end_point)
 
@@ -84,53 +102,58 @@ function tether_ends(system::SystemDefinition, tether)
             @something(tether.end_point, segments[last(tether.segments)].points[2]))
 end
 
-"""`component` of `block` with every reference in it an index into `indices`' blocks."""
+"""`component` of `block` with every reference in it an index into `indices`' blocks,
+refusing one that does not resolve with the block, the row's name and the column."""
 function resolve(component::Component, block::Symbol, indices)
     T = typeof(component)
-    return T((resolve(getfield(component, field), get(REFERENCES, (block, field), nothing),
-                      indices) for field in fieldnames(T))...)
+    row = "$block row $(component.name)"
+    return T((resolve_column(getfield(component, column), get(REFERENCES, (block, column),
+                             nothing), indices, row, column)
+              for column in fieldnames(T))...)
 end
-resolve(value, ::Nothing, indices) = value
-resolve(::Nothing, ::Symbol, indices) = nothing
-resolve(::Nothing, ::WeightedRefs, indices) = nothing
-resolve(::Nothing, ::Tuple, indices) = nothing
-function resolve(refs::Union{Tuple, Vector}, target::Symbol, indices)
-    return resolve.(refs, target, (indices,))
+
+"""The cell `column` of the row named `row` resolved against `reference`, its refusal
+naming `row` and `column`; a model's own columns name themselves."""
+function resolve_column(model::M, ::Nothing, indices, row,
+                        column) where {M <: AbstractModel}
+    references = model_references(M)
+    isempty(references) && return model
+    return Base.typename(M).wrapper(
+        (resolve_column(getfield(model, own), get(references, own, nothing), indices, row,
+                        own) for own in model_columns(M))...)
 end
-function resolve(name::AbstractString, target::Symbol, indices)
-    return resolve(Symbol(name), target, indices)
+function resolve_column(value, reference, indices, row, column)
+    try
+        return resolve(value, reference, indices)
+    catch err
+        err isa ArgumentError || rethrow()
+        throw(ArgumentError("$row, column $column: $(err.msg)"))
+    end
 end
-function resolve(name::Symbol, target::Symbol, indices)
+
+"""The model cell `value` with each name or index it holds through `reference` as the index
+of the row it names."""
+function resolve(value, reference, indices)
+    return map_references((ref, target) -> reference_index(ref, target, indices), value,
+                          reference)
+end
+"""The position in `indices` of the row of `target` the reference `ref` names, a name or a
+one-based index, refusing one no row answers to."""
+reference_index(name::AbstractString, target, indices) =
+    reference_index(Symbol(name), target, indices)
+function reference_index(name::Symbol, target, indices)
     haskey(indices[target], name) || throw(ArgumentError("no $target named $name"))
     return indices[target][name]
 end
-function resolve(index::Int, target::Symbol, indices)
+function reference_index(index::Int, target, indices)
     index in 1:length(indices[target]) ||
         throw(ArgumentError("no $target at index $index"))
     return index
 end
-function resolve(value, refs::WeightedRefs, indices)
-    return map_weighted(ref -> resolve(ref, refs.block, indices), value)
-end
-function resolve(value, references::Tuple, indices)
-    return [resolve(cell, reference, indices)
-            for (cell, reference) in zip_references(value, references)]
-end
-function resolve(model::M, ::Nothing, indices) where {M <: AbstractModel}
-    references = model_references(M)
-    isempty(references) && return model
-    return Base.typename(M).wrapper(
-        (resolve(getfield(model, column), get(references, column, nothing), indices)
-         for column in model_columns(M))...)
-end
 
-"""The cells of the list `value` paired with the `references` that give their shapes,
-refusing a list of another length."""
-function zip_references(value, references)
-    length(value) == length(references) ||
-        throw(ArgumentError("$value must hold $(length(references)) references"))
-    return zip(value, references)
-end
+"""`ref`, a name, a one-based index or a list of them, resolved into the row indices `names`
+of `block`; `nothing` for `nothing`."""
+resolve_index(ref, names, block) = resolve(ref, block, NamedTuple{(block,)}((names,)))
 
 """
     SystemDefinition(document::AbstractDict; strict=true)
@@ -209,15 +232,9 @@ end
 """The one-based row numbers each component of `block` refers to in `column`."""
 function row_numbers(system, block, column)
     target = REFERENCES[(block, column)]
-    rows = getfield(system, target)
-    return [row_number.(getfield(component, column), (rows,), target)
+    names = getfield(system, target).indices
+    return [resolve_index(getfield(component, column), names, target)
             for component in getfield(system, block)]
-end
-row_number(index::Int, rows, target) = index
-function row_number(name::Symbol, rows, target)
-    index = get(name_indices(rows), name, nothing)
-    isnothing(index) && throw(ArgumentError("no $target named $name"))
-    return index
 end
 
 """
@@ -452,30 +469,27 @@ function model_cell(model, registration, header, system)
     return document_value(getfield(model, column), reference, system)
 end
 
-"""`value` as a structure document writes it, a reference into `target` by name."""
-document_value(value, ::Nothing, system) = value
-document_value(value::StaticVector, ::Nothing, system) = collect(value)
-function document_value(value::StaticMatrix, ::Nothing, system)
-    return [collect(row) for row in eachrow(value)]
+"""
+    document_cell(value)
+
+`value` as a cell of a structure document: a number, string or `nothing`, or a vector or
+table (an `AbstractDict` with string keys) of these, which the YAML and JSON writers write.
+A tool whose model column holds a value of its own type adds a method for that type; the
+model's constructor reads the cell back.
+"""
+document_cell(value) = value
+document_cell(name::Symbol) = String(name)
+document_cell(values::AbstractVector) = [document_cell(value) for value in Vector(values)]
+document_cell(values::Tuple) = document_cell(collect(values))
+document_cell(rows::StaticMatrix) = [collect(row) for row in eachrow(rows)]
+
+"""The model cell `value` as a structure document writes it, each reference it holds through
+`reference` by name."""
+function document_value(value, reference, system)
+    return document_cell(map_references(
+        (ref, target) -> reference_name(ref, target, system), value, reference))
 end
-document_value(::Nothing, ::Symbol, system) = nothing
-document_value(::Nothing, ::WeightedRefs, system) = nothing
-document_value(::Nothing, ::Tuple, system) = nothing
-document_value(name::Symbol, ::Nothing, system) = String(name)
-function document_value(names::AbstractVector{NameRef}, ::Nothing, system)
-    return document_value.(names, nothing, (system,))
-end
-function document_value(index::Int, target::Symbol, system)
-    return String(getfield(system, target)[index].name)
-end
-document_value(name::Union{Symbol, AbstractString}, target::Symbol, system) = String(name)
-function document_value(refs::Union{Tuple, Vector}, target::Symbol, system)
-    return [document_value(ref, target, system) for ref in refs]
-end
-function document_value(value, refs::WeightedRefs, system)
-    return map_weighted(ref -> document_value(ref, refs.block, system), value)
-end
-function document_value(value, references::Tuple, system)
-    return [document_value(cell, reference, system)
-            for (cell, reference) in zip_references(value, references)]
-end
+
+"""The name of the row of `target` in `system` the reference `ref` names."""
+reference_name(index::Int, target, system) = getfield(system, target)[index].name
+reference_name(name, target, system) = name

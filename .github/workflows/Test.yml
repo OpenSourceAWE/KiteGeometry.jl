@@ -17,6 +17,7 @@ jobs:
       os: ${{ matrix.os }}
       version: ${{ matrix.version }}
       arch: ${{ matrix.arch }}
+      prerelease: ${{ matrix.prerelease == true }}
       allow_failure: ${{ matrix.allow_failure }}
       run_codecov: ${{ matrix.version == '1.12' && matrix.os == 'ubuntu-latest' }}
     secrets:
@@ -35,3 +36,10 @@ jobs:
           # "default" means the architecture of the runner executing the job
           - default
         allow_failure: [false]
+        include:
+          # 1.14 has no release yet, so its release candidate is tested, on Linux only
+          - os: ubuntu-latest
+            arch: default
+            version: "1.14"
+            prerelease: true
+            allow_failure: false

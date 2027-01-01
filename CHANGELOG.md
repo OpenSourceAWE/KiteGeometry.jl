@@ -5,11 +5,96 @@ SPDX-License-Identifier: MIT
 
 # Changelog
 
-## Unreleased
+<!-- A change is recorded in changelog.d/, one file per pull request; a release folds them into a dated section here. -->
+
+## KiteGeometry v0.8.5 2026-12-30
 
 ### Changed
 
-- BREAKING: KiteGeometry no longer has a `calc_heading(R_b_to_w, pos)` of its own; use KiteUtils' `calc_heading(attitude, elevation, azimuth)`. `using KiteUtils, KiteGeometry` no longer leaves `calc_heading` ambiguous.
+- `load_authoring` refuses a segment's `type` column, a wing's or body's `mass` column and a tether's `init_unstretched_length` as it refuses any column nothing reads, naming the block and its columns, and `parse_dynamics_type("WING")` with `no dynamics type WING`, in place of the migration hints these inputs from SymbolicAWEModels' old format got.
+- `bin/update_default_manifests` uses the channel `<version>+opt` of a Julia version if only that one is installed.
+
+### Fixed
+
+- `place!` and `load_authoring` turn a point fixed in a body together with that body, also where no transform names the point. Before, a transform turning such points, as one turning a rigid wing's origin does, read them where they were authored, before the transform shifted its body: a kite authored away from its `base_pos` landed at a wrong elevation, the ram-air kite's at -67° for 60°. A second `place!` put it right.
+
+### Added
+
+- Support Julia 1.14, also the optimized build, the juliaup channel `1.14+opt`: `Manifest-v1.14.toml.default` is its default manifest, and CI tests it on Ubuntu, with its release candidate until 1.14.0 is out.
+
+## KiteGeometry v0.8.4 2026-12-28
+
+### Changed
+
+- Allow KiteUtils 0.15 next to 0.13 and 0.14. The heading of a transform keeps its sign: KiteGeometry computes it itself and does not use the heading of KiteUtils.
+
+## KiteGeometry v0.8.3 2026-12-22
+
+### Changed
+
+- A tether's `init_tether_force` sets its rest length by Hooke's law on the rest length, `stretched / (1 + force / unit_stiffness)`, the law SymbolicAWEModels' segments now follow; it used `stretched · (1 - force / unit_stiffness)`. A rest length moves by the square of the strain, 0.04 % at a 2 % stretch, and a force at or above the unit stiffness is no longer refused.
+
+## KiteGeometry v0.8.2 2026-12-17
+
+### Fixed
+
+- `place!` and `load_authoring` put a transform's `base_point` at its `base_pos` also where the transform does not move that point, such as a ground anchor naming no transform. Before, the point stayed where it was authored, and since v0.7.0 the members were turned about it there: a `base_pos` other than the authored position misplaced them, further with each placing. A base point fixed in a body that no transform moves takes that body with it.
+- Transforms sharing a base point are each placed about it. Before, once one of them moved that point, the next left its members where they were authored.
+- A chained transform no longer moves its members twice by a tether's `init_stretched_length`: a kite chained to its control unit lands at its authored distance from it. Before, it landed off by the length the tether was stretched. A tool calling `place_transforms!` itself passes as its second pose a copy of the first with the tethers already stretched, not the authored one: the members are placed from it.
+- `KiteGeometry.particle_wing_parts` counts the bodies of a tube the wing's points ride, as it does a body they ride, so `wing_mass_shares` no longer adds the kite's mass to a wing whose tubes' bodies carry it.
+- `complete_wings!` no longer warns that a particle wing with no body has zero mass, since it completes nothing there; `wing_mass_shares` still does.
+
+## KiteGeometry v0.8.1 2026-12-09
+
+### Changed
+
+- `document_cell` writes a `Tuple` as a list, as it does a vector.
+- A point riding a wing that does not exist is refused with `no bodies named <wing>` (or `no bodies at index <n>`), as any other missing body is, instead of `no wings <wing>`.
+
+### Added
+
+- `wing_spec(model, set)`: `complete_wings!` asks a wing's model for its `WingSpec` with the kite's settings, so a tool can weigh a wing from what the settings name, such as the inertia of its `.obj` mesh. By default it is `wing_spec(model)`.
+
+## KiteGeometry v0.8.0 2026-12-07
+
+### Changed
+
+- BREAKING: a segment, a tube or a wing's canopy may carry its `Material` itself in place of a name, and `SystemDefinition` adds each one to `materials`, reusing a row of the same law and parameters and naming a new one `name_2`, `name_3`, … where its name is taken. `KiteGeometry.line_segment(name, points, set; …)` and `KiteGeometry.expand_tether!(points, segments, point_transforms, name, start_point, end_point, n, set; …)` no longer take a materials table: each segment they build carries its own material. `KiteGeometry.MaterialTable` is removed.
+
+## KiteGeometry v0.7.2 2026-11-30
+
+### Fixed
+
+- `copy` of a `SystemDefinition` or of one of its rows gives each row a model of its own, so writing a model column through a copy's row no longer changes the original or another copy; `copy` of a model is new. A model type whose constructor does not take its fields in order needs its own `Base.copy` method.
+
+### Changed
+
+- A reference that names no row is refused with the block, row and column it sits in, `ArgumentError("tethers row main, column start_point: no points named ground")` where it read `"no points named ground"`; a tool model's reference columns name their own column. Still an `ArgumentError`.
+
+## KiteGeometry v0.7.1 2026-11-30
+
+### Fixed
+
+- `structure_document` writes a point's or body's position and a quaternion as a plain vector again, which the awesIO schema accepts; since v0.7.0 it wrote them as a `SizedVector` the schema refused.
+
+### Added
+
+- `copy` of a `SystemDefinition`, of one of its rows or its `Metadata`, and of a `Transform`: a new one whose rows and arrays are its own and whose models are shared, so placing the copy leaves the original alone.
+
+## KiteGeometry v0.7.0 2026-11-29
+
+### Added
+
+- Public, for a tool that turns its own state with a pose: `KiteGeometry.turn_rotation(pose, transforms, transform)`, the rotation `reposition!` and `place_transforms!` give one transform's members, and `KiteGeometry.turn!(pose, transforms, transform)`, which turns them by it and returns it; `KiteGeometry.calc_R_t_to_w` and `KiteGeometry.rotate_v_around_k`.
+- `KiteGeometry.MaterialTable()` is an empty table with no variables, for a structure built in Julia.
+- `document_cell(value)`: a tool whose model column holds a value of its own type adds a method for that type, returning the table, vector, string or number `to_yaml`, `to_json` and `structure_document` write for it. The model's constructor reads the cell back, as before.
+- `wing_mass_shares(system, wing, mass)` gives the mass each point of a wing takes of a wing mass, as a `Dict` of point index to kg, without changing the definition.
+
+### Changed
+
+- `KiteGeometry.calc_R_t_to_w` takes symbolic numbers, such as ModelingToolkit's, as well as plain ones, and gives the same result as before for plain ones.
+- BREAKING: `load_authoring` gives a winch the `gear_ratio` and `drum_radius` its row authors, and leaves them `nothing` where the row gives none, instead of copying the loading `Settings`' values into every winch. A tool fills an unset one from its own settings when it builds a run.
+- BREAKING: `complete_wings!`, and so `load_authoring`, no longer write the kite's mass `set.mass` into a wing's point rows: points keep the `extra_mass` they were authored with. Wing bodies are posed and given inertia as before, as if those points carried their shares. A tool that read the filled masses off the rows applies `wing_mass_shares` with its own mass instead.
 
 ## KiteGeometry v0.6.3 2026-11-25
 

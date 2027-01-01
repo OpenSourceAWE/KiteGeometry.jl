@@ -4,10 +4,10 @@
 using KiteGeometry: AWESIO_VERSION, BLOCKS, REFERENCES, NameRef, connectivity_sha
 using JSON
 using OrderedCollections: OrderedDict
-using StaticArrays: MVector
+using StaticArrays: MVector, SVector
 using YAML
 
-include("models.jl")
+include("helpers.jl")
 register_model!(:pulleys, "sam_pulley", SamPulley, ("-", "-"); default=true)
 
 struct TestBeam <: AbstractModel
@@ -25,6 +25,19 @@ struct TaggedBeam{A} <: AbstractModel
     EA::Float64
 end
 TaggedBeam(EA) = TaggedBeam{:stiff}(EA)
+
+"""A damping law of the test's own, written as a table naming it."""
+struct LinearDamping
+    coefficient::Float64
+end
+KiteGeometry.document_cell(damping::LinearDamping) =
+    OrderedDict{String, Any}("law" => "linear", "coefficient" => damping.coefficient)
+
+"""A tube model whose column `damping` holds a `LinearDamping`, read from its table."""
+struct DampedBeam{D} <: AbstractModel
+    damping::D
+end
+DampedBeam(table::AbstractDict) = DampedBeam(LinearDamping(table["coefficient"]))
 
 struct StiffBeam <: AbstractModel
     EA::Float64
@@ -177,7 +190,7 @@ end
 
 @testset "every reference column names the block it refers into" begin
     reference_types = (NameRef, Union{Nothing, NameRef}, NTuple{2, NameRef},
-                       Vector{NameRef})
+                       Vector{NameRef}, Union{Nothing, NameRef, Material})
     for (block, T) in pairs(BLOCKS), field in fieldnames(T)
         refers = fieldtype(Base.unwrap_unionall(T), field) in reference_types
         @test refers == haskey(REFERENCES, (block, field))
@@ -194,6 +207,16 @@ end
     written = with_test_beam(() -> structure_document(system))
     @test written == document
     @test collect(keys(written)) == collect(keys(document))
+end
+
+@testset "a static vector is written as a plain vector cell" begin
+    @test document_cell(SVector(1.0, 2.0, 3.0)) isa Vector{Float64}
+    @test document_cell(MVector(1.0, 0.0, 0.0, 0.0)) isa Vector{Float64}
+    @test document_cell([SVector(1, 2), SVector(3, 4)]) isa Vector{Vector{Int}}
+end
+
+@testset "a tuple is written as a plain list cell" begin
+    @test document_cell((:le, 2)) == ["le", 2]
 end
 
 @testset "a model column of names reads Symbols and writes strings" begin
@@ -225,6 +248,25 @@ end
         @test structure_document(system) == document
     finally
         unregister_model!(:tubes, "tagged_beam")
+    end
+end
+
+@testset "a model column of a tool's own type writes its table to YAML and JSON" begin
+    document = fixture_document()
+    tubes = document["tubes"]
+    push!(tubes["headers"], "model", "damping")
+    push!(tubes["units"], "-", "-")
+    damping = OrderedDict{String, Any}("law" => "linear", "coefficient" => 0.1)
+    foreach(row -> push!(row, "damped_beam", damping), tubes["data"])
+    register_model!(:tubes, "damped_beam", DampedBeam, ("-",))
+    try
+        system = SystemDefinition(document)
+        @test system.tubes[1].damping == LinearDamping(0.1)
+        @test structure_document(system) == document
+        @test from_yaml(to_yaml(system)).tubes[1].damping == LinearDamping(0.1)
+        @test from_json(to_json(system)).tubes[1].damping == LinearDamping(0.1)
+    finally
+        unregister_model!(:tubes, "damped_beam")
     end
 end
 
@@ -313,6 +355,19 @@ end
     @test written["tubes"]["data"][1][end - 1] == 3e5
 end
 
+@testset "writing a copy's model, of a definition or a row, leaves the original's alone" begin
+    system = with_linked_beam(() -> SystemDefinition(modelled_document()))
+    document = with_linked_beam(() -> structure_document(system))
+    original = system.tubes[1]
+    for tube in (copy(system).tubes[1], copy(original))
+        @test tube.model == original.model
+        tube.EA = 3e5
+        push!(tube.scratch, 1.0)
+        @test (original.EA, original.scratch) == (document["tubes"]["data"][1][end - 1], [])
+    end
+    @test with_linked_beam(() -> structure_document(system)) == document
+end
+
 allocated_mass_read(point) = @allocated point.extra_mass
 allocated_mass_write(point, mass) = @allocated point.extra_mass = mass
 allocated_stiffness_read(tube) = @allocated tube.EA
@@ -379,12 +434,20 @@ end
     @test system.segments[1].points == (1, 2)
     @test system.tethers[1].start_point == 1
     @test system.tethers[1].segments == [1]
-    @test_throws ArgumentError small_system(;
+    @test_throws ArgumentError small_system(; rudders=[])
+end
+
+@testset "a reference that does not resolve is refused naming its row and column" begin
+    @test_throws ArgumentError(
+        "tethers row main, column start_point: no points named ground") small_system(;
         tethers=[Tether(; name="main", start_point="ground", end_point=2,
                         segments=["line"])])
-    @test_throws ArgumentError small_system(;
+    @test_throws ArgumentError(
+        "tethers row main, column start_point: no points at index 3") small_system(;
         tethers=[Tether(; name="main", start_point=3, end_point=2, segments=[1])])
-    @test_throws ArgumentError small_system(; rudders=[])
+    @test_throws ArgumentError(
+        "segments row line, column points: no points named nowhere") SystemDefinition(;
+        small_system().metadata, small_system().points, segments=[line_segment("nowhere")])
 end
 
 @testset "a block's rows are found by their name as well as their position" begin
@@ -592,10 +655,16 @@ KiteGeometry.model_references(::Type{Anchored}) =
         @test (read_back[1].anchor, read_back[1].ref_points) == (nothing, nothing)
         @test (read_back[2].anchor, read_back[2].ref_points) ==
               (1, [2, [[1, 0.25], [2, 0.75]]])
-        model.ref_points = [1]
-        @test_throws "must hold 2 references" SystemDefinition(;
+        refused(model) = SystemDefinition(;
             metadata=system.metadata, segments=system.segments,
             points=[system.points[1], Point(; name="kite", pos_ENU=[0, 0, 100], model)])
+        @test_throws ArgumentError("points row kite, column anchor: no points at index 7"
+                                   ) refused(Anchored(7, nothing))
+        @test_throws ArgumentError("points row kite, column ref_points: no points named " *
+                                   "ground") refused(Anchored(1, [2, ["ground"]]))
+        model.ref_points = [1]
+        @test_throws "points row kite, column ref_points: [1] must hold 2 references" (
+            refused(model))
     finally
         unregister_model!(:points, "anchored")
     end

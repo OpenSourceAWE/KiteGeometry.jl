@@ -1,36 +1,29 @@
 # SPDX-FileCopyrightText: 2026 Bart van de Lint
 # SPDX-License-Identifier: MIT
 
-using KiteGeometry: radial_direction
-using KiteUtils: KiteUtils, Settings, azimuth_east, calc_elevation, calc_heading,
-    set_data_path
-using LinearAlgebra: norm, normalize
+using KiteGeometry: base_position, calc_R_t_to_w, radial_direction, turn!, turn_rotation
+using KiteUtils: KiteUtils, azimuth_east, calc_elevation, calc_heading
+using LinearAlgebra: I, norm, normalize
+using Symbolics: Symbolics, @variables
 using YAML
 
-include("models.jl")
+include("helpers.jl")
 
 """The chained-transform system with `edit` applied to its parsed authoring YAML, loaded
 and placed, and its transforms."""
 function load_chained(edit=identity)
-    set_data_path(joinpath(@__DIR__, "data", "2plate_kite"))
+    set = kite_settings()
     data = YAML.load_file(joinpath(@__DIR__, "data", "chained_transforms.yaml"))
     edit(data)
     path = joinpath(mktempdir(), "chained_transforms.yaml")
     YAML.write_file(path, data)
     return with_default_model(:segments, "spring", SamSpring, SPRING_UNITS) do
-        return load_authoring(path; set=Settings("system.yaml"))
+        return load_authoring(path; set)
     end
 end
 
 """The names of the `rows` at `indices`."""
 row_names(indices, rows) = [rows[index].name for index in indices]
-
-"""Whether the poses `a` and `b` agree to `atol`."""
-function poses_agree(a, b; atol=1e-9)
-    return all(isapprox.(a.pos, b.pos; atol)) &&
-           all(isapprox.(a.body_pos, b.body_pos; atol)) &&
-           all(isapprox.(a.body_R, b.body_R; atol))
-end
 
 """Tilt the kite of the chained system to 48° elevation and -35° heading."""
 function tilt_kite!(transforms)
@@ -92,6 +85,100 @@ end
     @test norm(pose.pos[4] - kite_origin) ≈ kite_rigid
 end
 
+@testset "placing puts a base point no transform moves at its base_pos" begin
+    base_pos = [5.0, -3.0, 100.0]
+    system, transforms = load_chained() do data
+        data["transforms"]["data"][1][8] = base_pos
+    end
+    pose = Pose(system)
+    ground, kcu = pose.pos[1], pose.pos[2]
+    @test ground == base_pos
+    @test kcu - ground ≈ 42 * radial_direction(transforms[1])
+    @test poses_agree(Pose(place!(copy(system), transforms)), pose)
+end
+
+"""`data`, the chained system's YAML, with both transforms based on the ground at
+`base_pos`."""
+function share_ground!(data, base_pos)
+    for row in data["transforms"]["data"]
+        row[8:10] = [base_pos, "ground", nothing]
+    end
+    return data
+end
+
+"""`data`, the chained system's YAML, its kite turned first, about the control unit at
+`base_pos`, which the second transform moves."""
+function turn_kite_first!(data, base_pos)
+    rows = data["transforms"]["data"]
+    rows[2][8:10] = [base_pos, "kcu", nothing]
+    reverse!(rows)
+    return data
+end
+
+@testset "a transform places its members alike after one based on a point it moves" begin
+    base_pos = [5.0, -3.0, 100.0]
+    system, transforms = load_chained(data -> turn_kite_first!(data, base_pos))
+    reference, (main_tf, _) = load_chained()
+    @test Pose(system).pos[main_tf.points] ≈ Pose(reference).pos[main_tf.points]
+    @test system.points[:kite_origin].pos_ENU - base_pos ≈
+          norm([0.3, 0.0, 2.0]) * radial_direction(transforms[1])
+end
+
+"""`data`, the chained system's YAML, its ground at `base_pos` and fixed in a pad no
+transform moves, its tether left at its 40 m."""
+function ground_on_pad!(data, base_pos)
+    data["points"]["data"][1][3:4] = ["BODY_STATIC", "pad"]
+    data["tethers"]["data"][1][7] = nothing
+    push!(data["bodies"]["data"], ["pad", [0.0, 1.0, -0.5], 5.0, [1.0, 1.0, 1.0], nothing])
+    data["transforms"]["data"][1][8] = base_pos
+    return data
+end
+
+@testset "placing carries a body no transform moves with the base point fixed in it" begin
+    base_pos = [5.0, -3.0, 100.0]
+    system, transforms = load_chained(data -> ground_on_pad!(data, base_pos))
+    pose = Pose(system)
+    @test pose.pos[1] ≈ base_pos
+    @test pose.body_pos[2] ≈ base_pos + [0.0, 1.0, -0.5]
+    @test pose.pos[2] - pose.pos[1] ≈ 40 * radial_direction(transforms[1])
+    @test poses_agree(Pose(place!(copy(system), transforms)), pose)
+end
+
+@testset "transforms sharing a base point each turn their members about it" begin
+    system, transforms = load_chained(data -> share_ground!(data, [5.0, -3.0, 100.0]))
+    ground, kcu, kite_origin = (system.points[index].pos_ENU for index in (1, 2, 7))
+    @test kcu - ground ≈ 42 * radial_direction(transforms[1])
+    @test kite_origin - ground ≈ norm([0.3, 0.0, 44.0]) * radial_direction(transforms[2])
+end
+
+"""`data`, the chained system's YAML, its 40 m tether authored at its stretched 42 m."""
+function author_stretched!(data)
+    for row in data["points"]["data"]
+        row[1] == "ground" || (row[2] += [0.0, 0.0, 2.0])
+    end
+    only(data["bodies"]["data"])[2] += [0.0, 0.0, 2.0]
+    return data
+end
+
+@testset "a chained kite lands alike, its tether stretched or authored stretched" begin
+    system, _ = load_chained()
+    @test poses_agree(Pose(system), Pose(first(load_chained(author_stretched!))))
+    @test norm(system.points[:kite_origin].pos_ENU - system.points[:kcu].pos_ENU) ≈
+          norm([0.3, 0.0, 2.0])
+end
+
+"""`data`, the chained system's YAML, its kite's points fixed in the kite body and named
+by no transform."""
+function kite_points_in_no_transform!(data)
+    foreach(row -> row[5] = nothing, data["points"]["data"][4:7])
+    return data
+end
+
+@testset "a transform turns points fixed in a body it moves, members or not" begin
+    system, _ = load_chained(kite_points_in_no_transform!)
+    @test poses_agree(Pose(system), Pose(first(load_chained())))
+end
+
 """`data`, the chained system's YAML, with its first transform at `azimuth` [deg]."""
 function set_main_azimuth!(data, azimuth)
     data["transforms"]["data"][1][3] = azimuth
@@ -141,6 +228,32 @@ end
 
 @testset "a heading body turns smoothly through the zenith" begin
     @test norm(kite_frame_at(90.1) - kite_frame_at(89.9)) < 0.01
+end
+
+@testset "turn! moves each transform's members by the rotation turn_rotation gives" begin
+    system, transforms = load_chained()
+    pose = copy(Pose(system))
+    for transform in tilt_kite!(transforms)
+        before = copy(pose)
+        R = turn_rotation(pose, transforms, transform)
+        base_pos = base_position(pose, transforms, transform)
+        @test turn!(pose, transforms, transform) == R
+        @test R' * R ≈ I
+        (; points, bodies) = transform
+        @test pose.pos[points] ≈
+              [base_pos + R * (position - base_pos) for position in before.pos[points]]
+        @test pose.body_R[bodies] ≈ [R * body_R for body_R in before.body_R[bodies]]
+    end
+    @test poses_agree(pose, reposition!(Pose(system), transforms))
+end
+
+@testset "the tangential frame of a symbolic position is the numeric one" begin
+    @variables x y z
+    traced = first(Symbolics.build_function(calc_R_t_to_w([x, y, z]), [x, y, z];
+                                            expression=Val(false)))
+    for pos in ([30.0, -40.0, 120.0], [0.0, 0.0, 100.0], [1e-7, -1e-7, 50.0])
+        @test traced(pos) ≈ calc_R_t_to_w(pos) atol=1e-12
+    end
 end
 
 """`data`, the chained system's YAML, with its first transform turning no point."""

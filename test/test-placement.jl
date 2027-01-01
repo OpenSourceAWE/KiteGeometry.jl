@@ -1,10 +1,11 @@
 # SPDX-FileCopyrightText: 2026 Bart van de Lint
 # SPDX-License-Identifier: MIT
 
-using KiteGeometry: expand_tether!, MaterialTable
-using KiteUtils: Settings, set_data_path
+using KiteGeometry: expand_tether!
 using LinearAlgebra: I, norm, normalize
 using OrderedCollections: OrderedDict
+
+include("helpers.jl")
 
 """The line of the rider kite's tether and bridle."""
 tether_line() = (; youngs_modulus=5.5e10, density=970.0, diameter=0.002)
@@ -12,58 +13,45 @@ tether_line() = (; youngs_modulus=5.5e10, density=970.0, diameter=0.002)
 """The `init_*` columns of the rider kite's tether."""
 tether_init() = (; init_stretched_length=20.0, init_tether_force=100.0)
 
-"""The settings of the 2-plate kite's system."""
-function placement_settings()
-    set_data_path(joinpath(@__DIR__, "data", "2plate_kite"))
-    return Settings("system.yaml")
-end
-
 """The authoring document of a tether to a kite control unit, a point riding a tube between
 two bodies by a segment, and a point carried by one of those bodies."""
 function authored_rider_kite(; elevation=60.0, azimuth=30.0)
     line, init = tether_line(), tether_init()
     return OrderedDict{String, Any}(
-        "points" => OrderedDict{String, Any}(
-            "headers" => ["name", "pos_cad", "type", "transform_idx", "tube", "body_idx"],
-            "data" => [Any["ground", [0.0, 0.0, 0.0], "STATIC", "tf", nothing, nothing],
-                       Any["kcu", [0.0, 0.0, 10.0], "DYNAMIC", "tf", nothing, nothing],
-                       Any["rider", [0.0, 0.0, 11.0], "BODY_STATIC", "tf", "strut",
+        "points" => table(["name", "pos_cad", "type", "transform_idx", "tube", "body_idx"],
+                          ["ground", [0.0, 0.0, 0.0], "STATIC", "tf", nothing, nothing],
+                          ["kcu", [0.0, 0.0, 10.0], "DYNAMIC", "tf", nothing, nothing],
+                          ["rider", [0.0, 0.0, 11.0], "BODY_STATIC", "tf", "strut",
                            nothing],
-                       Any["carried", [0.0, 1.0, 11.0], "BODY_STATIC", "tf", nothing,
-                           "strut_b"]]),
-        "segments" => OrderedDict{String, Any}(
-            "headers" => ["name", "point_i", "point_j", "youngs_modulus", "density",
-                          "diameter_mm"],
-            "data" => [Any["bridle", "kcu", "rider", line.youngs_modulus, line.density,
-                           1000 * line.diameter]]),
-        "tethers" => OrderedDict{String, Any}(
-            "headers" => ["name", "start_point", "end_point", "n_segments",
-                          "youngs_modulus", "density", "diameter_mm",
-                          "init_stretched_length", "init_tether_force"],
-            "data" => [Any["main", "ground", "kcu", 3, line.youngs_modulus, line.density,
-                           1000 * line.diameter, init.init_stretched_length,
-                           init.init_tether_force]]),
-        "bodies" => OrderedDict{String, Any}(
-            "headers" => ["name", "extra_mass", "pos", "inertia_principal",
-                          "transform_idx"],
-            "data" => [Any["strut_a", 1.0, [0.0, -1.0, 11.0], [1.0, 1.0, 1.0], "tf"],
-                       Any["strut_b", 1.0, [0.0, 1.0, 11.0], [1.0, 1.0, 1.0], "tf"]]),
-        "tubes" => OrderedDict{String, Any}(
-            "headers" => ["name", "bodies", "diameter", "pressure", "law"],
-            "data" => [Any["strut", ["strut_a", "strut_b"], 0.1, 3.0e4, "elastic"]]),
-        "transforms" => OrderedDict{String, Any}(
-            "headers" => ["name", "elevation", "azimuth", "heading", "base_pos",
-                          "base_point_idx", "rot_point_idx"],
-            "data" => [Any["tf", elevation, azimuth, 0.0, [0.0, 0.0, 0.0], "ground",
-                           "kcu"]]))
+                          ["carried", [0.0, 1.0, 11.0], "BODY_STATIC", "tf", nothing,
+                           "strut_b"]),
+        "segments" => table(["name", "point_i", "point_j", "youngs_modulus", "density",
+                             "diameter_mm"],
+                            ["bridle", "kcu", "rider", line.youngs_modulus, line.density,
+                             1000 * line.diameter]),
+        "tethers" => table(["name", "start_point", "end_point", "n_segments",
+                            "youngs_modulus", "density", "diameter_mm",
+                            "init_stretched_length", "init_tether_force"],
+                           ["main", "ground", "kcu", 3, line.youngs_modulus, line.density,
+                            1000 * line.diameter, init.init_stretched_length,
+                            init.init_tether_force]),
+        "bodies" => table(["name", "extra_mass", "pos", "inertia_principal",
+                           "transform_idx"],
+                          ["strut_a", 1.0, [0.0, -1.0, 11.0], [1.0, 1.0, 1.0], "tf"],
+                          ["strut_b", 1.0, [0.0, 1.0, 11.0], [1.0, 1.0, 1.0], "tf"]),
+        "tubes" => table(["name", "bodies", "diameter", "pressure", "law"],
+                         ["strut", ["strut_a", "strut_b"], 0.1, 3.0e4, "elastic"]),
+        "transforms" => table(["name", "elevation", "azimuth", "heading", "base_pos",
+                               "base_point_idx", "rot_point_idx"],
+                              ["tf", elevation, azimuth, 0.0, [0.0, 0.0, 0.0], "ground",
+                               "kcu"]))
 end
 
 """The kite of [`authored_rider_kite`](@ref) built row by row, in its design pose, and its
 transform."""
 function rider_kite_in_julia(; elevation=60.0, azimuth=30.0)
-    set = placement_settings()
+    set = kite_settings()
     line = tether_line()
-    materials = MaterialTable(Material[], Dict{String, Any}())
     points = Point[Point(; name=:ground, fixed=true, pos_ENU=[0.0, 0.0, 0.0],
                          extra_mass=0.0),
                    Point(; name=:kcu, pos_ENU=[0.0, 0.0, 10.0], extra_mass=0.0),
@@ -71,17 +59,17 @@ function rider_kite_in_julia(; elevation=60.0, azimuth=30.0)
                          extra_mass=0.0),
                    Point(; name=:carried, body=:strut_b, pos_ENU=[0.0, 1.0, 11.0],
                          extra_mass=0.0)]
-    segments = Segment[KiteGeometry.line_segment(:bridle, (:kcu, :rider), set, materials;
+    segments = Segment[KiteGeometry.line_segment(:bridle, (:kcu, :rider), set;
                                                  model=NoModel(), line...)]
     point_transforms = Any[1, 1, 1, 1]
     tether = expand_tether!(points, segments, point_transforms, :main, :ground, :kcu, 3,
-                            set, materials; init=tether_init(), model=NoModel(),
+                            set; init=tether_init(), model=NoModel(),
                             segment_model=NoModel(), line...)
     bodies = [Body(; name=:strut_a, pos_ENU=[0.0, -1.0, 11.0], extra_mass=1.0),
               Body(; name=:strut_b, pos_ENU=[0.0, 1.0, 11.0], extra_mass=1.0)]
     tube = Tube(; name=:strut, bodies=(:strut_a, :strut_b), diameter=0.1, pressure=3.0e4)
     system = SystemDefinition(; metadata=Metadata(; name="rider", n_points=length(points)),
-                              materials=materials.rows, points, segments, tethers=[tether],
+                              points, segments, tethers=[tether],
                               bodies, tubes=[tube])
     transforms = [Transform(; name=:tf, elevation=deg2rad(elevation),
                             azimuth=deg2rad(azimuth), heading=0.0,
@@ -94,7 +82,7 @@ end
 transforms."""
 function load_rider_kite(; elevation=60.0, azimuth=30.0)
     return load_authoring(authored_rider_kite(; elevation, azimuth);
-                          set=placement_settings(), name="rider")
+                          set=kite_settings(), name="rider")
 end
 
 """The rest length of each segment of `system`."""
@@ -102,10 +90,7 @@ rest_lengths(system) = [segment.rest_length for segment in system.segments]
 
 """Whether `a` and `b` have the same pose and rest lengths, to `atol`."""
 function placed_alike(a, b; atol=1e-9)
-    (pose_a, pose_b) = Pose(a), Pose(b)
-    return all(isapprox.(pose_a.pos, pose_b.pos; atol)) &&
-           all(isapprox.(pose_a.body_pos, pose_b.body_pos; atol)) &&
-           all(isapprox.(pose_a.body_R, pose_b.body_R; atol)) &&
+    return poses_agree(Pose(a), Pose(b); atol) &&
            all(isapprox.(rest_lengths(a), rest_lengths(b); atol))
 end
 
@@ -146,7 +131,7 @@ end
     line = tether_line()
     stiffness = line.youngs_modulus * π * (line.diameter / 2)^2
     @test sum(system.segments[segment].rest_length for segment in tether.segments) ≈
-          init_stretched_length * (1 - init_tether_force / stiffness) atol=1e-9
+          init_stretched_length / (1 + init_tether_force / stiffness) atol=1e-9
 end
 
 @testset "placing again keeps the pose and rest lengths of a placed definition" begin
@@ -168,27 +153,23 @@ end
 held in the world, giving no `init_*` column."""
 function authored_uneven_tether()
     return OrderedDict{String, Any}(
-        "points" => OrderedDict{String, Any}(
-            "headers" => ["name", "pos_cad", "type"],
-            "data" => [Any["ground", [0.0, 0.0, 0.0], "STATIC"],
-                       Any["joint", [0.0, 0.0, 3.0], "DYNAMIC"],
-                       Any["kcu", [0.0, 0.0, 10.0], "DYNAMIC"]]),
-        "segments" => OrderedDict{String, Any}(
-            "headers" => ["name", "point_i", "point_j"],
-            "data" => [Any["low", "ground", "joint"], Any["high", "joint", "kcu"]]),
-        "tethers" => OrderedDict{String, Any}(
-            "headers" => ["name", "segment_idxs"],
-            "data" => [Any["main", ["low", "high"]]]))
+        "points" => table(["name", "pos_cad", "type"],
+                          ["ground", [0.0, 0.0, 0.0], "STATIC"],
+                          ["joint", [0.0, 0.0, 3.0], "DYNAMIC"],
+                          ["kcu", [0.0, 0.0, 10.0], "DYNAMIC"]),
+        "segments" => table(["name", "point_i", "point_j"], ["low", "ground", "joint"],
+                            ["high", "joint", "kcu"]),
+        "tethers" => table(["name", "segment_idxs"], ["main", ["low", "high"]]))
 end
 
 @testset "a tether given no init columns keeps its uneven rest lengths" begin
-    system, _ = load_authoring(authored_uneven_tether(); set=placement_settings(),
+    system, _ = load_authoring(authored_uneven_tether(); set=kite_settings(),
                                name="uneven")
     @test rest_lengths(system) ≈ [3.0, 7.0] atol=1e-12
 end
 
 @testset "a tether named by its segments alone starts and ends where they chain" begin
-    system, _ = load_authoring(authored_uneven_tether(); set=placement_settings(),
+    system, _ = load_authoring(authored_uneven_tether(); set=kite_settings(),
                                name="uneven")
     tether = only(system.tethers)
     @test (tether.start_point, tether.end_point) == (1, 3)
@@ -197,17 +178,15 @@ end
 """The tether of [`authored_uneven_tether`](@ref) built row by row from its segments alone,
 naming neither end, to be placed at a stretched length of 12 m."""
 function segment_only_tether()
-    set, line = placement_settings(), tether_line()
-    materials = MaterialTable(Material[], Dict{String, Any}())
+    set, line = kite_settings(), tether_line()
     points = [Point(; name=:ground, fixed=true, pos_ENU=[0.0, 0.0, 0.0], extra_mass=0.0),
               Point(; name=:joint, pos_ENU=[0.0, 0.0, 3.0], extra_mass=0.0),
               Point(; name=:kcu, pos_ENU=[0.0, 0.0, 10.0], extra_mass=0.0)]
-    segments = [KiteGeometry.line_segment(name, ends, set, materials; model=NoModel(),
-                                          line...)
+    segments = [KiteGeometry.line_segment(name, ends, set; model=NoModel(), line...)
                 for (name, ends) in ((:low, (:ground, :joint)), (:high, (:joint, :kcu)))]
     tether = Tether(; name=:main, segments=[:low, :high], init_stretched_length=12.0)
     return SystemDefinition(; metadata=Metadata(; name="segments", n_points=3),
-                            materials=materials.rows, points, segments, tethers=[tether])
+                            points, segments, tethers=[tether])
 end
 
 @testset "a tether without ends places, writes and reads back, its ends the chain's" begin
@@ -236,22 +215,19 @@ end
 transform naming no `rot_point`."""
 function authored_offset_body()
     return OrderedDict{String, Any}(
-        "points" => OrderedDict{String, Any}(
-            "headers" => ["name", "pos_cad", "type"],
-            "data" => [Any["ground", [0.0, 0.0, 0.0], "STATIC"]]),
-        "bodies" => OrderedDict{String, Any}(
-            "headers" => ["name", "extra_mass", "pos", "inertia_principal",
-                          "transform_idx", "com_offset_b"],
-            "data" => [Any["boom", 1.0, [0.0, 0.0, 10.0], [1.0, 1.0, 1.0], "tf",
-                           [0.0, 1.0, 0.0]]]),
-        "transforms" => OrderedDict{String, Any}(
-            "headers" => ["name", "elevation", "azimuth", "heading", "base_pos",
-                          "base_point_idx"],
-            "data" => [Any["tf", 60.0, 30.0, 0.0, [0.0, 0.0, 0.0], "ground"]]))
+        "points" => table(["name", "pos_cad", "type"],
+                          ["ground", [0.0, 0.0, 0.0], "STATIC"]),
+        "bodies" => table(["name", "extra_mass", "pos", "inertia_principal",
+                           "transform_idx", "com_offset_b"],
+                          ["boom", 1.0, [0.0, 0.0, 10.0], [1.0, 1.0, 1.0], "tf",
+                           [0.0, 1.0, 0.0]]),
+        "transforms" => table(["name", "elevation", "azimuth", "heading", "base_pos",
+                               "base_point_idx"],
+                              ["tf", 60.0, 30.0, 0.0, [0.0, 0.0, 0.0], "ground"]))
 end
 
 @testset "a body transform without a rot_point turns the body's centre of mass" begin
-    system, _ = load_authoring(authored_offset_body(); set=placement_settings(),
+    system, _ = load_authoring(authored_offset_body(); set=kite_settings(),
                                name="boom")
     boom = system.bodies[:boom]
     radial = [cosd(60) * cosd(30), cosd(60) * sind(30), sind(60)]
@@ -263,21 +239,18 @@ end
 with no transform."""
 function authored_held_anchor()
     return OrderedDict{String, Any}(
-        "points" => OrderedDict{String, Any}(
-            "headers" => ["name", "pos_cad", "type", "body_idx"],
-            "data" => [Any["pad", [0.0, 0.0, 0.0], "BODY_STATIC", "base"],
-                       Any["kcu", [0.0, 0.0, 10.0], "DYNAMIC", nothing]]),
-        "tethers" => OrderedDict{String, Any}(
-            "headers" => ["name", "start_point", "end_point", "n_segments",
-                          "init_stretched_length"],
-            "data" => [Any["main", "pad", "kcu", 3, 30.0]]),
-        "bodies" => OrderedDict{String, Any}(
-            "headers" => ["name", "extra_mass", "pos", "inertia_principal", "type"],
-            "data" => [Any["base", 1.0, [0.0, 0.0, -1.0], [1.0, 1.0, 1.0], "STATIC"]]))
+        "points" => table(["name", "pos_cad", "type", "body_idx"],
+                          ["pad", [0.0, 0.0, 0.0], "BODY_STATIC", "base"],
+                          ["kcu", [0.0, 0.0, 10.0], "DYNAMIC", nothing]),
+        "tethers" => table(["name", "start_point", "end_point", "n_segments",
+                            "init_stretched_length"],
+                           ["main", "pad", "kcu", 3, 30.0]),
+        "bodies" => table(["name", "extra_mass", "pos", "inertia_principal", "type"],
+                          ["base", 1.0, [0.0, 0.0, -1.0], [1.0, 1.0, 1.0], "STATIC"]))
 end
 
 @testset "a tether anchored on a body held in the world leaves that body where it is" begin
-    system, _ = load_authoring(authored_held_anchor(); set=placement_settings(),
+    system, _ = load_authoring(authored_held_anchor(); set=kite_settings(),
                                name="held")
     @test system.bodies[:base].fixed
     @test system.bodies[:base].pos_ENU == [0.0, 0.0, -1.0]
@@ -285,7 +258,7 @@ end
 end
 
 @testset "only a definition holding a body in the world writes a fixed column" begin
-    held, _ = load_authoring(authored_held_anchor(); set=placement_settings(), name="held")
+    held, _ = load_authoring(authored_held_anchor(); set=kite_settings(), name="held")
     rider, _ = load_rider_kite()
     @test "fixed" in structure_document(held)["bodies"]["headers"]
     @test !("fixed" in structure_document(rider)["bodies"]["headers"])
@@ -347,4 +320,28 @@ Base.ifelse(condition::Undecided, a, b) = ifelse(condition.holds, a, b)
         @test getfield.(KiteGeometry.quaternion_to_rotation_matrix(Unevaluated.(q)),
                         :value) ≈ R atol=1e-14
     end
+end
+
+@testset "placing a copied definition by copied transforms leaves the originals alone" begin
+    system, transforms = load_rider_kite()
+    placed, placed_transforms = load_rider_kite()
+    copied, copied_transforms = copy(system), copy.(transforms)
+    @test structure_document(copied) == structure_document(system)
+    @test copied.points[:kcu] == system.points[:kcu]
+    @test copied.points[:kcu] !== system.points[:kcu]
+    @test copied.points[:kcu].model == system.points[:kcu].model
+    transform = only(copied_transforms)
+    transform.elevation = deg2rad(30)
+    transform.base_pos .+= 1.0
+    push!(transform.points, 1)
+    copied.extras["notes"] = "copy"
+    place!(copied, copied_transforms)
+    @test !placed_alike(copied, system)
+    @test placed_alike(system, placed; atol=0)
+    tether = only(system.tethers)
+    @test placed_length(system, tether) == placed_length(placed, only(placed.tethers))
+    @test only(transforms).base_pos == only(placed_transforms).base_pos
+    @test only(transforms).elevation == only(placed_transforms).elevation
+    @test only(transforms).points == only(placed_transforms).points
+    @test !haskey(system.extras, "notes")
 end

@@ -19,7 +19,7 @@ using KiteUtils: KiteUtils, Logger, Settings, SysLog, calc_heading, save_log, wr
 using LinearAlgebra: Diagonal, I, cross, dot, norm, normalize
 using OrderedCollections: OrderedDict, OrderedSet
 using SHA: sha256
-using StaticArrays: MMatrix, MVector, SMatrix, StaticMatrix, StaticVector, SVector
+using StaticArrays: MMatrix, MVector, SMatrix, StaticMatrix, SVector
 using YAML: YAML
 
 export SystemDefinition, Rows, Metadata, Material, Point, Segment, SpanwiseStation, Pulley,
@@ -27,15 +27,16 @@ export SystemDefinition, Rows, Metadata, Material, Point, Segment, SpanwiseStati
 export Transform, Pose, place!, place_transforms!, reposition!, transform_velocities
 export NameRef, AbstractModel, NoModel, register_model!, model_type, model_columns,
        model_references, WeightedRefs, WingSpec, wing_spec
-export load_structure, load_authoring, complete_wings!,
-       structure_document, connectivity_sha
+export load_structure, load_authoring, complete_wings!, wing_mass_shares,
+       structure_document, document_cell, connectivity_sha
 export from_yaml, to_yaml, from_json, to_json
 public definition, unit_stiffness, resolve_material, expand_tether!, line_segment,
-       MaterialTable, row_index
+       row_index
 public Component, parse_table, tube_law_parameters
 public ref_position, WingFrame, wing_frame, connected_body_groups, tether_ends,
        particle_wing_parts
-public quaternion_to_rotation_matrix, rotation_matrix_to_quaternion, segment_length,
+public quaternion_to_rotation_matrix, rotation_matrix_to_quaternion, rotate_v_around_k,
+       calc_R_t_to_w, turn_rotation, turn!, segment_length,
        parse_dynamics_type, Positions
 
 """
